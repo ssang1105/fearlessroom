@@ -4,18 +4,23 @@ tagline: Fearless Draft war room for League of Legends coaches
 hackathon: "Cloud9 x JetBrains: Sky's The Limit Hackathon 2026"
 category: "Category 2 (LoL): Macro Scouting & Draft Management System"
 bonus: "Best AI-Powered Workflow Story"
-stage: 2
+stage: 3
 deadline:
   kst: "2027-01-13 04:00 KST"
   utc: "2027-01-12 19:00 UTC"
   pst: "2027-01-12 11:00 PST"
 team:
   github_handle: ssang1105
-  devpost_handle: "<devpost-handle>"   # filled in at submission time
-license: MIT (source code only; GRID data excluded)
-repository_status: local only, not published
-demo_url: null            # set when the hosted demo is published
+  devpost_handle: ssang1105
+license: MIT (source code only; GRID data excluded, see docs/DATA_LICENSE_AND_ATTRIBUTION.md)
+repository_status: public
+repo_url: https://github.com/ssang1105/fearlessroom
+demo_url: https://fearlessroom.vercel.app
 video_url: null           # set when the demo video is published
+hosting:
+  platform: Vercel (static web/dist on the CDN, FastAPI Python function at api/index.py)
+  config: [vercel.json, .vercelignore, api/index.py]
+  sessions: stateless-safe via session_snapshot replay (docs/api-contract.md)
 jetbrains:
   ide_project: .idea/
   run_configurations:

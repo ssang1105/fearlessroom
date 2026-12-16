@@ -67,7 +67,7 @@ def matrix(r: dict) -> str:
         (
             "Presentation",
             f"War room web UI {anchor('web/src/App.tsx', 'function Desktop')}, 390 px prep sheet {anchor('web/src/components/MobilePrep.tsx', 'export function MobilePrep')}, "
-            f"1-page brief {anchor('web/src/components/PrepBrief.tsx', 'export function PrepBrief')}, Playwright checks at 1440 and 390 [`web/scripts/verify_ui.mjs`](web/scripts/verify_ui.mjs). Video: Stage 3",
+            f"1-page brief {anchor('web/src/components/PrepBrief.tsx', 'export function PrepBrief')}, Playwright checks at 1440 and 390 [`web/scripts/verify_ui.mjs`](web/scripts/verify_ui.mjs), live at [fearlessroom.vercel.app](https://fearlessroom.vercel.app). Video: in review",
             f"win probability Brier {brier['fearlessroom_engine']} vs side baseline {brier['b2_side_baseline']}, ECE {h['win_prob_ece']}",
         ),
         (

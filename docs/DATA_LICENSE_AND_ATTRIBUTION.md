@@ -1,5 +1,7 @@
 # Data provenance, license and attribution
 
+Scope of the MIT [`LICENSE`](../LICENSE): it covers the original source code, tests and documentation in this repository. It does not cover the GRID match data used to build `data/aggregates/`; that data is proprietary to GRID Esports GmbH, licensed only for the Sky's The Limit 2026 hackathon, and is not included in this repository.
+
 ## Source
 
 - **Provider:** GRID Esports GmbH (https://grid.gg), official esports data platform.

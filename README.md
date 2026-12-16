@@ -2,7 +2,9 @@
 
 A draft war room for League of Legends coaches preparing Bo3 and Bo5 series under the Fearless rule. In Fearless, every champion either team picks is locked out for the rest of the series. FearlessRoom tracks those locks, measures how far each opposing player's comfort pool has shrunk, and ranks picks and bans for the current slot. Every number it shows links back to GRID series ids.
 
-> **Stage 2 status.** The streaming ETL, draft engine, backtest, REST API, CLI and the war room web UI (desktop and 390 px phone) are built, tested and measured on the official GRID corpus. Every number on screen is read from the API, `data/aggregates/` or `bench/results.json`. The demo video and the JetBrains Air recording are Stage 3 (see [Scope & Limitations](#scope--limitations)).
+**Live demo:** [https://fearlessroom.vercel.app](https://fearlessroom.vercel.app) (no login, opens on a real Cloud9 Kia vs LYON Bo5) · **Code:** [https://github.com/ssang1105/fearlessroom](https://github.com/ssang1105/fearlessroom) · **API:** [`/api/health`](https://fearlessroom.vercel.app/api/health), [`/api/bench`](https://fearlessroom.vercel.app/api/bench)
+
+> **Stage 3 status.** The streaming ETL, draft engine, backtest, REST API, CLI and the war room web UI (desktop and 390 px phone) are built, tested and measured on the official GRID corpus, and the war room is deployed on Vercel (static UI on the CDN, FastAPI as a Python function). Every number on screen is read from the API, `data/aggregates/` or `bench/results.json`. The demo video is in review (see [Scope & Limitations](#scope--limitations)).
 
 ## Judging criteria evidence
 
@@ -10,10 +12,10 @@ A draft war room for League of Legends coaches preparing Bo3 and Bo5 series unde
 | Official criterion | Where to look | Measured (bench/results.json) |
 |---|---|---|
 | Technological Implementation | Streaming ETL with session split, `!` rollbacks and partial-state merge [`src/fearlessroom/etl/parser.py:87`](src/fearlessroom/etl/parser.py#L87), 3-signal role inference [`src/fearlessroom/etl/roles.py:100`](src/fearlessroom/etl/roles.py#L100), walk-forward backtest [`src/fearlessroom/backtest.py:158`](src/fearlessroom/backtest.py#L158) | 745 feeds streamed in 12.39 s; 728 valid series, 17 invalid series and 18 invalid sessions dropped; role coverage 1.0, spotcheck 0.996 |
-| Design | Bo1/Bo3/Bo5 Fearless state machine [`src/fearlessroom/engine/state_machine.py:77`](src/fearlessroom/engine/state_machine.py#L77), Plan A / Plan B board [`src/fearlessroom/api/server.py:386`](src/fearlessroom/api/server.py#L386) rendered in [`web/src/components/BranchView.tsx:29`](web/src/components/BranchView.tsx#L29), Fearless guard banner [`web/src/App.tsx:229`](web/src/App.tsx#L229), API contract [`docs/api-contract.md`](docs/api-contract.md) | illegal Fearless suggestions 0.0; draft step recompute p95 1.01 ms |
+| Design | Bo1/Bo3/Bo5 Fearless state machine [`src/fearlessroom/engine/state_machine.py:77`](src/fearlessroom/engine/state_machine.py#L77), Plan A / Plan B board [`src/fearlessroom/api/server.py:480`](src/fearlessroom/api/server.py#L480) rendered in [`web/src/components/BranchView.tsx:29`](web/src/components/BranchView.tsx#L29), Fearless guard banner [`web/src/App.tsx:229`](web/src/App.tsx#L229), API contract [`docs/api-contract.md`](docs/api-contract.md) | illegal Fearless suggestions 0.0; draft step recompute p95 1.01 ms |
 | Potential Impact | Cloud9 Kia roster-era Series Pool Stress Matrix [`src/fearlessroom/etl/aggregate.py:324`](src/fearlessroom/etl/aggregate.py#L324) and Draft-to-14m Macro Receipt [`src/fearlessroom/etl/aggregate.py:403`](src/fearlessroom/etl/aggregate.py#L403), on screen in [`web/src/components/StressMatrix.tsx:18`](web/src/components/StressMatrix.tsx#L18) and [`web/src/components/MacroDrawer.tsx:20`](web/src/components/MacroDrawer.tsx#L20) | Cloud9 Kia: 53 series, 142 games, eras of 64 / 46 / 32 games; cross-era bleed 0 |
 | Quality of the Idea | Pool Squeeze + Pinch-Pick asymmetric attrition [`src/fearlessroom/engine/pool_squeeze.py:54`](src/fearlessroom/engine/pool_squeeze.py#L54), Fearless-aware recommender [`src/fearlessroom/engine/recommender.py:197`](src/fearlessroom/engine/recommender.py#L197), Pinch-Pick rail [`web/src/components/PinchRail.tsx:16`](web/src/components/PinchRail.tsx#L16) | Top-5 pick recall in Games 3-5 (413 games): 43.85% vs 7.36% (B0) and 6.63% (B1) |
-| Presentation | War room web UI [`web/src/App.tsx:86`](web/src/App.tsx#L86), 390 px prep sheet [`web/src/components/MobilePrep.tsx:24`](web/src/components/MobilePrep.tsx#L24), 1-page brief [`web/src/components/PrepBrief.tsx:21`](web/src/components/PrepBrief.tsx#L21), Playwright checks at 1440 and 390 [`web/scripts/verify_ui.mjs`](web/scripts/verify_ui.mjs). Video: Stage 3 | win probability Brier 0.224 vs side baseline 0.2501, ECE 0.0285 |
+| Presentation | War room web UI [`web/src/App.tsx:86`](web/src/App.tsx#L86), 390 px prep sheet [`web/src/components/MobilePrep.tsx:24`](web/src/components/MobilePrep.tsx#L24), 1-page brief [`web/src/components/PrepBrief.tsx:21`](web/src/components/PrepBrief.tsx#L21), Playwright checks at 1440 and 390 [`web/scripts/verify_ui.mjs`](web/scripts/verify_ui.mjs), live at [fearlessroom.vercel.app](https://fearlessroom.vercel.app). Video: in review | win probability Brier 0.224 vs side baseline 0.2501, ECE 0.0285 |
 | Bonus: AI-Powered Workflow | [`AI_SHOWCASE.md`](AI_SHOWCASE.md), [`.air/workflow-log.md`](.air/workflow-log.md), [`.junie/guidelines.md`](.junie/guidelines.md), shared `.idea/` run configurations | 307 Game 3s, 76 Game 4s, 30 Game 5s parsed after the traps documented there |
 
 Acceptance gate in `bench/results.json`: 11 checks, all passed.
@@ -31,7 +33,9 @@ The app opens on a real series: Cloud9 Kia vs LYON, LCS Split 3 2026 Playoffs (G
 
 ```bash
 make test           # pytest on synthetic fixtures (sockets blocked) + TypeScript type-check of web/
-make verify-ui      # Playwright at 1440x900 and 390x844 against the live app; screenshots in web/shots/
+make verify-ui      # Playwright at 1440x900 and 390x844 against the local app; screenshots in web/shots/
+# the same checks against the hosted build:
+#   FR_URL=https://fearlessroom.vercel.app SHOTS_DIR=/tmp/shots node web/scripts/verify_ui.mjs
 make submit-check   # license, hygiene (web/src included) and README <-> bench/results.json parity gate
 ```
 
@@ -146,8 +150,9 @@ make simulate   # engine self-play over a Fearless Bo5 vs Team Liquid, showing p
 
 ## Scope & Limitations
 
-- **Stage 3 pending.** The demo video and the JetBrains Air recording are not made yet, and there is no hosted demo; the app runs locally with `make serve`. The UI has no mock data: if an endpoint fails it shows the error instead of placeholder numbers.
-- **Draft sessions live in memory.** Restarting the server drops open sessions; a Snapshot URL rebuilds one by replaying its actions. The brief says so next to Copy Snapshot URL. API responses and `index.html` are sent `no-cache`; hashed `/assets/*` are cached as immutable.
+- **Hosted demo, video in review.** The war room runs at [fearlessroom.vercel.app](https://fearlessroom.vercel.app) and locally with `make serve`; the demo video and the JetBrains Air recording are not published yet. The UI has no mock data: if an endpoint fails it shows the error instead of placeholder numbers.
+- **Draft sessions are stateless-safe.** A server process keeps sessions in memory, and every draft response also returns a compact `session_snapshot` (under a kilobyte for a Game 3 board) that the web client sends back. A cold serverless instance or a restarted server replays it through the state machine in well under a millisecond, so the Fearless guard still applies and no call fails with session not found. A Snapshot URL rebuilds a shared board the same way. API responses and `index.html` are sent `no-cache`; hashed `/assets/*` are cached as immutable.
+- **Vercel bundle.** `vercel.json` builds `web/dist` for the CDN and routes `/api/*` to [`api/index.py`](api/index.py), which bundles only `src/fearlessroom/`, `data/aggregates/` and `bench/results.json`; `.vercelignore` keeps `data/cache/` and every GRID file out of the upload.
 - **Small samples.** A roster era can be a few dozen games, and Game 4 and Game 5 samples are small. Rates are shrunk toward 0.5 with 5 pseudo-games and flagged when `n < 5`; treat cell-level differences as leads to check in VODs.
 - **Season shift.** 2025 covers LCK, LEC and LTA on patch 15; 2026 covers LEC and LCS on patch 16. Recency weighting and the walk-forward refit help, but a new patch still starts with thin data.
 - **Roles are inferred.** Role labels come from items, positions (including support proximity, which handles lane swaps) and a corpus-wide player prior. The prior uses later games too, which is equivalent to knowing announced positions before a match; the 50-game spotcheck is computed without it.
