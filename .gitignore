@@ -33,3 +33,6 @@ web/shots/
 .idea/dictionaries/
 *.egg-info/
 *.tsbuildinfo
+
+# Vercel CLI project link (local)
+.vercel/

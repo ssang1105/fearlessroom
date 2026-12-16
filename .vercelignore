@@ -1,0 +1,21 @@
+# Never upload GRID data or local build state to Vercel (license boundary + tiny function bundle)
+data/cache/
+data/raw/
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+.venv/
+venv/
+**/__pycache__/
+.pytest_cache/
+node_modules/
+web/node_modules/
+web/dist/
+web/shots/
+*.tsbuildinfo
+*.egg-info/
+.idea/
+.air/
+.junie/
+tests/

@@ -127,3 +127,123 @@ def test_series_receipt_from_public_summary(home_client):
     assert len(g["draft"]) == 20 and g["draft"][0][0] == 1
     assert {"team_id", "name", "won", "picks", "bans", "players"} <= g["blue"].keys()
     assert "game_id" not in g and "duration_s" not in g
+
+
+def _cold(aggregates_dir, bench_file):
+    """A fresh process with no sessions in memory: a new serverless instance."""
+    return TestClient(create_app(aggregates_dir, bench_file, home_team="t1"))
+
+
+def test_snapshot_hydrates_action_branch_recommend_compare_on_cold_instances(
+    aggregates_dir, bench_file, home_client
+):
+    preset = home_client.get("/api/preset/default").json()
+    warm = _cold(aggregates_dir, bench_file)
+    out = warm.post(
+        "/api/draft/session",
+        json={
+            "team_a": "t1",
+            "team_b": preset["opponent"]["id"],
+            "best_of": preset["best_of"],
+            "seed_series_id": preset["seed"]["series_id"],
+            "seed_games": preset["seed"]["games_played"],
+        },
+    ).json()
+    sid, snap = out["session_id"], out["session_snapshot"]
+    assert snap["v"] == 1 and len(snap["branches"]["A"]) == 3
+    locked = out["state"]["fearless_locked"]
+
+    # Without a snapshot a cold instance still answers 404, exactly as before.
+    assert (
+        _cold(aggregates_dir, bench_file).post("/api/draft/action", json={"session_id": sid}).status_code
+        == 404
+    )
+
+    # Fearless guard holds on a replayed session.
+    guard = _cold(aggregates_dir, bench_file).post(
+        "/api/draft/action", json={"session_id": sid, "session_snapshot": snap, "champion": locked[0]}
+    )
+    assert guard.status_code == 422 and guard.json()["detail"]["code"] == "fearless_locked"
+
+    rec = _cold(aggregates_dir, bench_file).post(
+        "/api/draft/recommend", json={"session_id": sid, "session_snapshot": snap}
+    )
+    warm_rec = warm.post("/api/draft/recommend", json={"session_id": sid}).json()
+    assert rec.status_code == 200 and rec.json()["recommendations"] == warm_rec["recommendations"]
+
+    first = warm_rec["recommendations"][0]["champion"]
+    cold_act = (
+        _cold(aggregates_dir, bench_file)
+        .post("/api/draft/action", json={"session_id": sid, "session_snapshot": snap, "champion": first})
+        .json()
+    )
+    warm_act = warm.post("/api/draft/action", json={"session_id": sid, "champion": first}).json()
+    assert cold_act["state"] == warm_act["state"]
+    assert cold_act["session_snapshot"] == warm_act["session_snapshot"]
+    snap = cold_act["session_snapshot"]
+
+    fork = (
+        _cold(aggregates_dir, bench_file)
+        .post("/api/draft/branch", json={"session_id": sid, "session_snapshot": snap, "new_branch": "B"})
+        .json()
+    )
+    assert set(fork["session_snapshot"]["branches"]) == {"A", "B"}
+    snap = fork["session_snapshot"]
+
+    undo = (
+        _cold(aggregates_dir, bench_file)
+        .post(
+            "/api/draft/action",
+            json={"session_id": sid, "session_snapshot": snap, "branch": "B", "undo": True},
+        )
+        .json()
+    )
+    board = (
+        _cold(aggregates_dir, bench_file)
+        .post("/api/draft/compare", json={"session_id": sid, "session_snapshot": undo["session_snapshot"]})
+        .json()
+    )
+    assert len(board["A"]["state"]["games"][2]["actions"]) == 1
+    assert len(board["B"]["state"]["games"][2]["actions"]) == 0
+    assert board["A"]["state"]["fearless_locked"] == locked
+
+
+def test_stale_instance_prefers_the_client_snapshot(aggregates_dir, bench_file):
+    stale = _cold(aggregates_dir, bench_file)
+    out = stale.post("/api/draft/session", json={"team_a": "t1", "team_b": "t2", "best_of": 3}).json()
+    sid = out["session_id"]
+    champ = stale.post("/api/draft/recommend", json={"session_id": sid}).json()["recommendations"][0]
+    # Another instance moved the session on; this instance still holds the old copy.
+    moved = (
+        _cold(aggregates_dir, bench_file)
+        .post(
+            "/api/draft/action",
+            json={
+                "session_id": sid,
+                "session_snapshot": out["session_snapshot"],
+                "champion": champ["champion"],
+            },
+        )
+        .json()
+    )
+    board = stale.post(
+        "/api/draft/compare", json={"session_id": sid, "session_snapshot": moved["session_snapshot"]}
+    ).json()
+    assert len(board["A"]["state"]["games"][0]["actions"]) == 1
+
+
+def test_snapshot_cannot_smuggle_an_illegal_draft(aggregates_dir, bench_file):
+    app = _cold(aggregates_dir, bench_file)
+    out = app.post("/api/draft/session", json={"team_a": "t1", "team_b": "t2", "best_of": 3}).json()
+    snap = out["session_snapshot"]
+    champ = app.post("/api/draft/recommend", json={"session_id": out["session_id"]}).json()
+    name = champ["recommendations"][0]["champion"]
+    snap["branches"]["A"][0]["champions"] = [name, name]  # same champion banned twice
+    bad = _cold(aggregates_dir, bench_file).post(
+        "/api/draft/compare", json={"session_id": out["session_id"], "session_snapshot": snap}
+    )
+    assert bad.status_code == 422 and bad.json()["detail"]["code"] == "bad_snapshot"
+    junk = _cold(aggregates_dir, bench_file).post(
+        "/api/draft/recommend", json={"session_id": "x", "session_snapshot": {"v": 1}}
+    )
+    assert junk.status_code == 422 and junk.json()["detail"]["code"] == "bad_snapshot"

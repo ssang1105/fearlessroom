@@ -37,10 +37,27 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: "POST", body: JSON.stringify(body) });
 const q = encodeURIComponent;
 
+/** Server-built copy of a draft session (every branch's games and actions), opaque to the client. */
+type SessionSnapshot = Record<string, unknown>;
+
 interface SessionOut {
   session_id: string;
   branch: BranchName;
   state: SeriesState;
+  session_snapshot: SessionSnapshot;
+}
+
+/**
+ * Latest snapshot per session. Every draft call sends it back, so a cold or stale serverless
+ * instance that lacks the session in memory replays it instead of answering 404.
+ */
+const snapshots = new Map<string, SessionSnapshot>();
+
+async function draft<T>(path: string, session_id: string, body: object): Promise<T> {
+  const out = await post<T>(path, { session_id, session_snapshot: snapshots.get(session_id), ...body });
+  const snap = (out as Partial<SessionOut>).session_snapshot;
+  if (snap) snapshots.set(session_id, snap);
+  return out;
 }
 
 export const api = {
@@ -59,16 +76,18 @@ export const api = {
     best_of: number;
     seed_series_id?: string;
     seed_games?: number;
-  }) => post<SessionOut>("/api/draft/session", body),
-  pick: (session_id: string, branch: BranchName, champion: string) =>
-    post<SessionOut>("/api/draft/action", { session_id, branch, champion }),
-  undo: (session_id: string, branch: BranchName) =>
-    post<SessionOut>("/api/draft/action", { session_id, branch, undo: true }),
-  finishGame: (session_id: string, branch: BranchName, winner: string) =>
-    post<SessionOut>("/api/draft/action", { session_id, branch, finish_game_winner: winner }),
-  fork: (session_id: string) =>
-    post<SessionOut>("/api/draft/branch", { session_id, from_branch: "A", new_branch: "B" }),
-  recommend: (session_id: string, branch: BranchName) =>
-    post<RecommendResponse>("/api/draft/recommend", { session_id, branch, top_k: 5 }),
-  compare: (session_id: string) => call<Compare>(`/api/draft/compare?session_id=${q(session_id)}`),
+  }) =>
+    post<SessionOut>("/api/draft/session", body).then((out) => {
+      snapshots.set(out.session_id, out.session_snapshot);
+      return out;
+    }),
+  pick: (sid: string, branch: BranchName, champion: string) =>
+    draft<SessionOut>("/api/draft/action", sid, { branch, champion }),
+  undo: (sid: string, branch: BranchName) => draft<SessionOut>("/api/draft/action", sid, { branch, undo: true }),
+  finishGame: (sid: string, branch: BranchName, winner: string) =>
+    draft<SessionOut>("/api/draft/action", sid, { branch, finish_game_winner: winner }),
+  fork: (sid: string) => draft<SessionOut>("/api/draft/branch", sid, { from_branch: "A", new_branch: "B" }),
+  recommend: (sid: string, branch: BranchName) =>
+    draft<RecommendResponse>("/api/draft/recommend", sid, { branch, top_k: 5 }),
+  compare: (sid: string) => draft<Compare>("/api/draft/compare", sid, {}),
 };

@@ -1,7 +1,8 @@
 """Local REST API plus the built web app. Run: `make serve` (UI at http://127.0.0.1:8000/, docs at /docs).
 
-Draft sessions live in this process's memory and are lost on restart; the web app's Snapshot URL
-replays the actions into a new session. `/assets/*` (content-hashed) is served with a one-year
+Draft sessions live in this process's memory and are lost on restart. Every draft response also
+carries a `session_snapshot` (each branch's games and actions); a client that sends it back lets a
+cold or stale process (a new serverless instance) replay the session instead of answering 404. `/assets/*` (content-hashed) is served with a one-year
 immutable cache, `index.html` and `/api/*` with `Cache-Control: no-cache`. Every number returned comes from `data/aggregates/*.json`
 (built by `make etl`) or `bench/results.json` (built by `make bench`).
 """
@@ -46,8 +47,15 @@ class NewSession(BaseModel):
     seed_games: int = 0
 
 
+SNAPSHOT_FIELD = Field(
+    None, description="`session_snapshot` from the last draft response; replayed when this process lacks it"
+)
+MAX_BRANCHES = 8
+
+
 class ActionIn(BaseModel):
     session_id: str
+    session_snapshot: dict | None = SNAPSHOT_FIELD
     branch: str = "A"
     champion: str | None = None
     undo: bool = False
@@ -58,14 +66,83 @@ class ActionIn(BaseModel):
 
 class BranchIn(BaseModel):
     session_id: str
+    session_snapshot: dict | None = SNAPSHOT_FIELD
     from_branch: str = "A"
     new_branch: str = "B"
 
 
 class RecommendIn(BaseModel):
     session_id: str
+    session_snapshot: dict | None = SNAPSHOT_FIELD
     branch: str = "A"
     top_k: int = 5
+
+
+class CompareIn(BaseModel):
+    session_id: str
+    session_snapshot: dict | None = SNAPSHOT_FIELD
+
+
+def snapshot_of(ws: Workspace) -> dict:
+    """Compact, JSON-safe copy of a workspace: per branch, each game's sides, champions in order and winner."""
+    first = next(iter(ws.branches.values()))
+    return {
+        "v": 1,
+        "team_a": first.team_a,
+        "team_b": first.team_b,
+        "best_of": first.best_of,
+        "branches": {
+            name: [
+                {
+                    "blue": g.blue_team,
+                    "first_pick_side": g.first_pick_side,
+                    "champions": [a.champion for a in g.actions],
+                    "winner_side": g.winner_side,
+                }
+                for g in state.games
+            ]
+            for name, state in ws.branches.items()
+        },
+    }
+
+
+def replay_snapshot(engine: DraftEngine, snap: dict) -> Workspace:
+    """Rebuild a workspace through the state machine, so a replayed snapshot obeys every draft rule."""
+    try:
+        if snap.get("v") != 1:
+            raise DraftError("bad_snapshot", "unsupported session_snapshot version")
+        branches = snap["branches"]
+        if not isinstance(branches, dict) or not 0 < len(branches) <= MAX_BRANCHES:
+            raise DraftError("bad_snapshot", "session_snapshot needs 1 to 8 branches")
+        a, b, best_of = str(snap["team_a"]), str(snap["team_b"]), int(snap["best_of"])
+        out: dict[str, SeriesState] = {}
+        for name, games in branches.items():
+            if not isinstance(games, list) or not 0 < len(games) <= max(best_of, 1):
+                raise DraftError("bad_snapshot", f"branch {name!r} has an invalid game list")
+            first = games[0]
+            state = engine.new_series(a, b, best_of, str(first["blue"]), str(first["first_pick_side"]))
+            for i, g in enumerate(games):
+                if str(g["blue"]) != state.current.blue_team:
+                    raise DraftError("bad_snapshot", f"branch {name!r} game {i + 1} side mismatch")
+                for champ in g["champions"]:
+                    state = state.apply(str(champ))
+                if g.get("winner_side") in ("blue", "red"):
+                    c = state.current
+                    winner = c.blue_team if g["winner_side"] == "blue" else c.red_team
+                    nxt = games[i + 1] if i + 1 < len(games) else None
+                    state = state.finish_game(
+                        winner,
+                        str(nxt["blue"]) if nxt else None,
+                        str(nxt["first_pick_side"]) if nxt else "blue",
+                    )
+            if len(state.games) != len(games):
+                raise DraftError("bad_snapshot", f"branch {name!r} game count mismatch")
+            out[str(name)] = state
+        return Workspace(out)
+    except DraftError as e:
+        raise DraftError("bad_snapshot", f"session_snapshot does not replay: {e}") from e
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise DraftError("bad_snapshot", f"malformed session_snapshot: {e!r}") from e
 
 
 def create_app(
@@ -105,11 +182,26 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"unknown team {query!r}") from None
 
-    def workspace(session_id: str) -> Workspace:
+    def workspace(session_id: str, snap: dict | None = None) -> Workspace:
+        """This process's session, or the client's snapshot replayed when the process is cold or stale."""
         ws = sessions.get(session_id)
+        if snap is not None and (ws is None or snapshot_of(ws) != snap):
+            try:
+                ws = replay_snapshot(engine(), snap)
+            except DraftError as e:
+                raise draft_error(e) from e
+            sessions[session_id] = ws
         if ws is None:
             raise HTTPException(404, f"unknown session {session_id!r}")
         return ws
+
+    def session_out(session_id: str, name: str, ws: Workspace) -> dict:
+        return {
+            "session_id": session_id,
+            "branch": name,
+            "state": state_view(ws.branches[name]),
+            "session_snapshot": snapshot_of(ws),
+        }
 
     def branch(ws: Workspace, name: str) -> SeriesState:
         if name not in ws.branches:
@@ -338,11 +430,11 @@ def create_app(
             raise draft_error(e) from e
         sid = uuid.uuid4().hex[:12]
         sessions[sid] = Workspace({"A": state})
-        return {"session_id": sid, "branch": "A", "state": state_view(state)}
+        return session_out(sid, "A", sessions[sid])
 
     @app.post("/api/draft/action")
     def action(body: ActionIn) -> dict:
-        ws = workspace(body.session_id)
+        ws = workspace(body.session_id, body.session_snapshot)
         state = branch(ws, body.branch)
         try:
             if body.undo:
@@ -359,20 +451,22 @@ def create_app(
         except DraftError as e:
             raise draft_error(e) from e
         ws.branches[body.branch] = state
-        return {"session_id": body.session_id, "branch": body.branch, "state": state_view(state)}
+        return session_out(body.session_id, body.branch, ws)
 
     @app.post("/api/draft/branch")
     def fork(body: BranchIn) -> dict:
-        ws = workspace(body.session_id)
+        ws = workspace(body.session_id, body.session_snapshot)
+        if len(ws.branches) >= MAX_BRANCHES:
+            raise draft_error(DraftError("bad_format", f"at most {MAX_BRANCHES} branches"))
         try:
-            state = ws.fork(body.from_branch, body.new_branch)
+            ws.fork(body.from_branch, body.new_branch)
         except DraftError as e:
             raise draft_error(e) from e
-        return {"session_id": body.session_id, "branch": body.new_branch, "state": state_view(state)}
+        return session_out(body.session_id, body.new_branch, ws)
 
     @app.post("/api/draft/recommend")
     def recommend(body: RecommendIn) -> dict:
-        ws = workspace(body.session_id)
+        ws = workspace(body.session_id, body.session_snapshot)
         state = branch(ws, body.branch)
         eng = engine()
         try:
@@ -385,7 +479,14 @@ def create_app(
     @app.get("/api/draft/compare")
     def compare(session_id: str) -> dict:
         """Plan A / Plan B board: every branch side by side with locks, pool squeeze and win probability."""
-        ws = workspace(session_id)
+        return board(workspace(session_id))
+
+    @app.post("/api/draft/compare")
+    def compare_post(body: CompareIn) -> dict:
+        """Same board as `GET /api/draft/compare`, replaying `session_snapshot` on a cold process."""
+        return board(workspace(body.session_id, body.session_snapshot))
+
+    def board(ws: Workspace) -> dict:
         eng = engine()
         return {
             name: {

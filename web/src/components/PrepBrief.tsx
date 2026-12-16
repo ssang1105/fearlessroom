@@ -38,7 +38,7 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
           <button
             className="btn"
             data-testid="copy-snapshot"
-            title="Draft sessions live in server memory until restart; the Snapshot URL rebuilds this exact board"
+            title="Draft sessions live in server memory and every request carries a replayable copy; the Snapshot URL rebuilds this exact board"
             onClick={onCopy}
           >
             <LinkIcon size={16} /> {copied ? "Snapshot URL copied" : "Copy Snapshot URL"}
@@ -147,8 +147,8 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
           </>
         )}
         <p className="brief__note muted no-print" data-testid="session-note">
-          Live drafts are held in server memory and reset when the server restarts. Copy Snapshot URL keeps this
-          exact board: opening it replays every action into a new session.
+          Live drafts sit in server memory and every request carries a replayable copy for fresh server instances.
+          Copy Snapshot URL keeps this exact board: opening it replays every action into a new session.
         </p>
         <p className="brief__disclaimer mono" data-testid="brief-disclaimer">
           {disclaimer}

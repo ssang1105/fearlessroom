@@ -2,11 +2,11 @@
 
 Base URL `http://127.0.0.1:8000` (`make serve`). The same server serves the built war room UI (`web/dist`, built by `make build-web`) at `/`; any non-`/api` path falls back to `index.html`, and unknown `/api/*` paths stay `404`. JSON in and out. OpenAPI UI at `/docs`. Every `{team}` path parameter accepts a GRID team id (`47351`) or a name (`Cloud9 Kia`, case-insensitive, substring match). Errors: `404 {"detail": "..."}` for unknown ids, `422 {"detail": {"code": "...", "message": "..."}}` for illegal draft actions, `503` when `make etl` or `make bench` has not been run.
 
-Sessions and caching: draft sessions (`/api/draft/*`) live in the server process's memory, are not persisted and are lost on restart; a client that needs durability keeps the action list (the web UI's Snapshot URL does) and replays it into a new session. Every `/api/*` response and `index.html` carry `Cache-Control: no-cache`; content-hashed `/assets/*` files carry `Cache-Control: public, max-age=31536000, immutable`.
+Sessions and caching: draft sessions (`/api/draft/*`) live in the server process's memory and are not persisted; every draft response carries a `session_snapshot` that the client sends back, so a restarted or cold process replays the session instead of losing it (see Draft sessions). The web UI's Snapshot URL keeps the action list for sharing. Every `/api/*` response and `index.html` carry `Cache-Control: no-cache`; content-hashed `/assets/*` files carry `Cache-Control: public, max-age=31536000, immutable`.
 
 Win probability: `blue_win_prob` (in every `state`) and `blue_win_prob_if_picked` / `win_prob_delta_for_acting_side_pp` (in `/api/draft/recommend`) are calibrated API fields, scored in `bench/results.json`. The web UI deliberately does not render a generic Blue/Red win-rate readout (coach UX spec); `web/scripts/verify_ui.mjs` asserts its absence.
 
-Draft error codes: `unknown_champion`, `already_picked`, `already_banned`, `fearless_locked`, `draft_complete`, `draft_incomplete`, `irregular_draft`, `series_over`, `unknown_team`, `bad_format`, `nothing_to_undo`, `unknown_branch`, `branch_exists`, `empty_action`.
+Draft error codes: `unknown_champion`, `already_picked`, `already_banned`, `fearless_locked`, `draft_complete`, `draft_incomplete`, `irregular_draft`, `series_over`, `unknown_team`, `bad_format`, `nothing_to_undo`, `unknown_branch`, `branch_exists`, `empty_action`, `bad_snapshot`.
 
 ## Read-only
 
@@ -87,15 +87,18 @@ Without `vs`: the home team's (Cloud9 Kia) longest, most recent series in its la
 
 Map coordinates are Summoner's Rift game units (blue base bottom-left, red base top-right, about 0 to 15000 on both axes). Real values come from `data/aggregates/team_macro_profiles.json`.
 
-## Draft sessions (in memory)
+## Draft sessions (in memory, stateless-safe)
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `POST /api/draft/session` | `{team_a, team_b, best_of: 1\|3\|5, blue_team?, first_pick_side?: "blue"\|"red", seed_series_id?, seed_games?: 0}` | `{session_id, branch: "A", state}` |
-| `POST /api/draft/action` | `{session_id, branch?, champion}` or `{session_id, branch?, undo: true}` or `{session_id, branch?, finish_game_winner, next_blue_team?, next_first_pick_side?}` | `{session_id, branch, state}` |
-| `POST /api/draft/branch` | `{session_id, from_branch: "A", new_branch: "B"}` | `{session_id, branch, state}` |
-| `POST /api/draft/recommend` | `{session_id, branch?, top_k?: 5}` | recommendation (below) plus `pool_squeeze` for both teams |
-| `GET /api/draft/compare?session_id=` | | `{<branch>: {state, pool_squeeze}}` for the Plan A / Plan B board |
+| `POST /api/draft/session` | `{team_a, team_b, best_of: 1\|3\|5, blue_team?, first_pick_side?: "blue"\|"red", seed_series_id?, seed_games?: 0}` | `{session_id, branch: "A", state, session_snapshot}` |
+| `POST /api/draft/action` | `{session_id, session_snapshot?, branch?, champion}` or `{..., undo: true}` or `{..., finish_game_winner, next_blue_team?, next_first_pick_side?}` | `{session_id, branch, state, session_snapshot}` |
+| `POST /api/draft/branch` | `{session_id, session_snapshot?, from_branch: "A", new_branch: "B"}` | `{session_id, branch, state, session_snapshot}` |
+| `POST /api/draft/recommend` | `{session_id, session_snapshot?, branch?, top_k?: 5}` | recommendation (below) plus `pool_squeeze` for both teams |
+| `POST /api/draft/compare` | `{session_id, session_snapshot?}` | `{<branch>: {state, pool_squeeze}}` for the Plan A / Plan B board |
+| `GET /api/draft/compare?session_id=` | | same board, from this process's memory only |
+
+Stateless fallback: `session_snapshot` is `{v: 1, team_a, team_b, best_of, branches: {<branch>: [{blue, first_pick_side, champions[], winner_side}]}}`. Send the latest one back with every draft call. When the process does not hold `session_id` (a cold serverless instance, a restart) or holds an older copy, it replays the snapshot through the state machine, so every rule still applies (`422 fearless_locked` included) and a snapshot that breaks a rule is `422 bad_snapshot`. Without a snapshot an unknown `session_id` stays `404`.
 
 ### `state`
 

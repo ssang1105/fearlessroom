@@ -22,8 +22,8 @@ test:             ## offline unit tests on synthetic fixtures (no GRID data, no 
 	cd web && npm run --silent typecheck
 
 lint:             ## ruff check + format check, TypeScript tsc --noEmit
-	$(PY) -m ruff check src tests scripts
-	$(PY) -m ruff format --check src tests scripts
+	$(PY) -m ruff check src tests scripts api
+	$(PY) -m ruff format --check src tests scripts api
 	cd web && npx tsc --noEmit
 
 submit-check:     ## license, hygiene and README <-> bench/results.json parity gate

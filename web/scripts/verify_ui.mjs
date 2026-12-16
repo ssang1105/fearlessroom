@@ -60,6 +60,15 @@ const browser = await chromium.launch();
 const consoleErrors = [];
 const badResponses = [];
 let expected422 = 0;
+// Latest session_snapshot per session, captured from the app's own draft responses, so the direct API
+// checks below also work against stateless serverless deploys where any instance may answer.
+const snapshots = new Map();
+const draftApi = (path, body) =>
+  api(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, session_snapshot: snapshots.get(body.session_id) }),
+  });
 
 async function page(viewport, opts = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...opts });
@@ -70,6 +79,10 @@ async function page(viewport, opts = {}) {
   });
   p.on("pageerror", (e) => consoleErrors.push(String(e)));
   p.on("response", async (r) => {
+    if (r.status() === 200 && r.request().method() === "POST" && r.url().includes("/api/draft/")) {
+      const body = await r.json().catch(() => null);
+      if (body?.session_snapshot) snapshots.set(body.session_id, body.session_snapshot);
+    }
     if (r.status() < 400) return;
     if (r.status() === 422) {
       expected422 += 1;
@@ -218,11 +231,7 @@ function realOrEvidence(t) {
   return oppMacro.evidence.series_ids.includes(id) || worst.pool_cliff.evidence_series_ids_g3_plus.includes(id);
 }
 const sid = await sessionOf(desk);
-const rec = await api("/api/draft/recommend", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ session_id: sid, branch: "A", top_k: 5 }),
-});
+const rec = await draftApi("/api/draft/recommend", { session_id: sid, branch: "A", top_k: 5 });
 const railChamps = await desk.$$eval("[data-testid=pinch-candidate]", (els) => els.map((e) => e.dataset.champion));
 check("Pinch-Pick rail = POST /api/draft/recommend top-5", railChamps.join() === rec.recommendations.map((r) => r.champion).join(), railChamps.join(", "));
 await geometry(desk, "1440 war room", ["[data-testid=stress-matrix]", "[data-testid=draft-board]", "[data-testid=pinch-rail]", "[data-testid=macro-drawer]", "[data-testid=lock-ribbon]", "[data-testid=footer]"]);
@@ -346,11 +355,7 @@ await desk.click("[data-testid=fork-plan-b]");
 await settle(desk);
 check("Plan B forked from the live board", await desk.$eval("[data-testid=branch-B]", (b) => b.classList.contains("on")));
 const sidNow = await sessionOf(desk);
-const recB = await api("/api/draft/recommend", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ session_id: sidNow, branch: "B", top_k: 5 }),
-});
+const recB = await draftApi("/api/draft/recommend", { session_id: sidNow, branch: "B", top_k: 5 });
 const byPinch = [...recB.recommendations].sort((a, b) => b.pinch.asymmetric_attrition_pp - a.pinch.asymmetric_attrition_pp);
 const pinchRank = recB.recommendations.indexOf(byPinch[0] === recB.recommendations[0] ? byPinch[1] : byPinch[0]);
 const pinchPick = await applyRank(pinchRank);
@@ -367,14 +372,14 @@ await desk.screenshot({ path: `${SHOTS}/desktop-1440-warroom.png` });
 
 await desk.click("[data-testid=view-branch]");
 await desk.waitForSelector("[data-testid=plan-diff]");
-const board = await api(`/api/draft/compare?session_id=${sidNow}`);
+const board = await draftApi("/api/draft/compare", { session_id: sidNow });
 let parity = true;
 for (const plan of ["A", "B"])
   for (const r of ["TOP", "JNG", "MID", "BOT", "SUP"]) {
     const shown = await desk.textContent(`[data-testid=plan-${plan}-opp-${r}]`);
     if (shown !== `${board[plan].pool_squeeze[oppId].roles[r].remaining_pool_pct.toFixed(1)}%`) parity = false;
   }
-check("Plan A vs Plan B pool numbers = GET /api/draft/compare", parity);
+check("Plan A vs Plan B pool numbers = POST /api/draft/compare", parity);
 await geometry(desk, "1440 Plan A vs Plan B", ["[data-testid=plan-A]", "[data-testid=plan-B]", "[data-testid=plan-diff]", "[data-testid=minimap]"]);
 await noForbiddenUi(desk, "1440 Plan A vs Plan B");
 await firstScreen(desk, "1440x900 Plan A vs Plan B", [

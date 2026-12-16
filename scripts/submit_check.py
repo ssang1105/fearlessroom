@@ -1,7 +1,9 @@
 """`make submit-check`: block submission on any license, hygiene or numeric-parity violation.
 
 Checks (all must pass):
-  1. required files exist
+  1. required files exist; when submission.yaml sets `repo_url` / `demo_url`, each answers HTTP 200 to a
+     logged-out request (the demo's `/`, `/api/health`, `/api/preset/default` and `/api/bench` too).
+     `SUBMIT_CHECK_OFFLINE=1` skips the network probes.
   2. no GRID data in the index or anywhere in git object history (`git rev-list --objects --all`):
      no raw feed formats, `meta/`, `series.csv` or `data/cache/` paths, no `data/aggregates/` blob over
      1.5 MB, and no `networth15` / GRID `game_id` keys in any version of `data/aggregates/draft_series.json`
@@ -18,9 +20,11 @@ Checks (all must pass):
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +37,7 @@ REQUIRED = [
     ".idea/runConfigurations/FearlessRoom_Tests.xml", ".idea/runConfigurations/FearlessRoom_Backtest.xml",
     ".junie/guidelines.md", ".air/workflow-log.md",
     ".idea/runConfigurations/FearlessRoom_Serve.xml", ".idea/runConfigurations/FearlessRoom_Web_Dev.xml",
+    "vercel.json", ".vercelignore", "api/index.py",
     "web/package.json", "web/package-lock.json", "web/index.html", "web/src/main.tsx", "web/src/App.tsx",
     "web/scripts/verify_ui.mjs",
 ]  # fmt: skip
@@ -170,7 +175,39 @@ def check_identities(lines: list[str]) -> list[str]:
 
 
 def check_files(files: list[str]) -> list[str]:
-    return [f"missing required file: {f}" for f in REQUIRED if not (ROOT / f).exists()]
+    return [f"missing required file: {f}" for f in REQUIRED if not (ROOT / f).exists()] + check_links()
+
+
+DEMO_PATHS = ("/", "/api/health", "/api/preset/default", "/api/bench")
+
+
+def submission_url(key: str) -> str | None:
+    text = (ROOT / "submission.yaml").read_text(encoding="utf-8")
+    m = re.search(rf"^{key}:\s*(https://\S+)", text, re.M)
+    return m.group(1) if m else None
+
+
+def http_status(url: str) -> int | str:
+    """Status of a logged-out GET: no cookies, no tokens, no auth header."""
+    req = urllib.request.Request(url, headers={"User-Agent": "fearlessroom-submit-check"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except OSError as e:
+        return f"unreachable ({e})"
+
+
+def check_links() -> list[str]:
+    if os.environ.get("SUBMIT_CHECK_OFFLINE") == "1":
+        return []
+    urls = []
+    if repo := submission_url("repo_url"):
+        urls.append(repo)
+    if demo := submission_url("demo_url"):
+        urls += [demo.rstrip("/") + p for p in DEMO_PATHS]
+    return [f"logged-out GET {u} -> {st}" for u in urls if (st := http_status(u)) != 200]
 
 
 def check_data(files: list[str]) -> list[str]:
@@ -264,7 +301,7 @@ def main() -> int:
     files = tracked_files()
     scanned = sorted(set(files) | set(web_files()))
     checks = {
-        "required files": check_files(files),
+        "required files + public links": check_files(files),
         "GRID data (index + history blobs)": check_data(files),
         "git identities (git log --all)": check_identities(commit_identities()),
         "web artifacts untracked": check_web_artifacts(files),
