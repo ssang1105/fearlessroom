@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "source": "GRID LoL series feeds (lol/events_*_grid.jsonl.zst), streamed line by line",
+  "total_series_scanned": 745,
+  "valid_series": 728,
+  "invalid_series_excluded": 17,
+  "invalid_sessions_dropped": 18,
+  "invalid_games_excluded": 44,
+  "bo1_format_valid_series": 171,
+  "single_game_valid_series": 172,
+  "multi_game_valid_series": 556,
+  "total_valid_games": 1697,
+  "games_by_number": {
+    "g1": 728,
+    "g2": 556,
+    "g3": 307,
+    "g4": 76,
+    "g5": 30
+  },
+  "g3_plus_series": 307,
+  "g4_plus_series": 76,
+  "g5_series": 30,
+  "g3_plus_games": 413,
+  "seasons": {
+    "2025": {
+      "series": 526,
+      "games": 1253
+    },
+    "2026": {
+      "series": 202,
+      "games": 444
+    }
+  },
+  "cloud9_kia_team_id": "47351",
+  "cloud9_kia_series": 53,
+  "cloud9_kia_games": 142,
+  "data_date_range": [
+    "2025-01-15",
+    "2026-10-13"
+  ],
+  "etl_wall_seconds": 12.39,
+  "etl_parse_seconds": 10.77,
+  "rollbacks_applied": {
+    "game-!set-gameClock": 7,
+    "game-!started-gameClock": 7,
+    "game-!stopped-gameClock": 7,
+    "grid-!validated-series": 1,
+    "player-!lost-item": 1,
+    "player-!purchased-item": 12476,
+    "series-!paused-game": 1,
+    "series-!started-game": 1,
+    "team-!banned-character": 288,
+    "team-!picked-character": 173
+  },
+  "rollbacks_unmatched": {},
+  "draft_feed_gap_recovered_from_state": 4,
+  "games_missing_networth15": 0,
+  "dual_session_2885343": {
+    "sessions": 2,
+    "session_used": 1,
+    "dropped_sessions": [
+      {
+        "session": 2,
+        "valid": false
+      }
+    ],
+    "games_kept": 2
+  },
+  "role_inference": {
+    "role_inference_coverage": 1.0,
+    "player_slots": 16970,
+    "role_spotcheck_50_accuracy": 0.996,
+    "role_spotcheck_slots": 500,
+    "role_spotcheck_seed": 20261216
+  },
+  "role_spotcheck_mismatches": [
+    {
+      "game_id": "ccd0cec9-d388-4f30-a824-483d8cbad32d",
+      "player": "Kiin",
+      "inferred": "BOT",
+      "primary": "TOP"
+    },
+    {
+      "game_id": "ccd0cec9-d388-4f30-a824-483d8cbad32d",
+      "player": "Ruler",
+      "inferred": "TOP",
+      "primary": "BOT"
+    }
+  ]
+}

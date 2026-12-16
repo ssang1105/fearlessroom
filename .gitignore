@@ -1,0 +1,35 @@
+# Sky's The Limit 2026 GRID hackathon data: proprietary, NEVER commit
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.sqlite3
+*.duckdb
+meta/
+series.csv
+data/raw/
+data/cache/
+
+# Python / Node / OS / Env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+dist/
+web/shots/
+.next/
+.env
+.env.local
+.DS_Store
+
+# JetBrains workspace local noise (keep shared .idea project configs, ignore local user state)
+.idea/workspace.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+.idea/tasks.xml
+.idea/dictionaries/
+*.egg-info/
+*.tsbuildinfo

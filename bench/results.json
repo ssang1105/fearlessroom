@@ -1,0 +1,595 @@
+{
+  "schema_version": 1,
+  "generated_by": "make bench (python -m fearlessroom.backtest)",
+  "headline": {
+    "walk_forward_g3_plus_games": 413,
+    "top5_pick_recall_g3_plus": {
+      "fearlessroom_engine": 0.4385,
+      "baseline_global_pick_rate": 0.0736,
+      "baseline_single_game_team": 0.0663
+    },
+    "g3_plus_recall5_gain_pp_vs_b0": 36.49,
+    "g3_plus_recall5_gain_pp_vs_b1": 37.22,
+    "top5_ban_recall_g3_plus": {
+      "fearlessroom_engine": 0.5292,
+      "baseline_global_pick_rate": 0.1959,
+      "baseline_single_game_team": 0.2795
+    },
+    "win_prob_brier": {
+      "fearlessroom_engine": 0.224,
+      "b2_side_baseline": 0.2501,
+      "baseline_single_game_team": 0.2232
+    },
+    "win_prob_ece": 0.0285,
+    "holdout_2026_g3_plus_games": 106,
+    "holdout_2026_g3_plus_recall5_gain_pp_vs_b0": 33.96,
+    "holdout_2026_g3_plus_recall5_gain_pp_vs_b1": 33.4
+  },
+  "acceptance": {
+    "git_grid_data_leak_count": {
+      "value": 0,
+      "threshold": "== 0",
+      "passed": true
+    },
+    "illegal_fearless_violation_rate": {
+      "value": 0.0,
+      "threshold": "== 0.0",
+      "passed": true
+    },
+    "role_inference_coverage": {
+      "value": 1.0,
+      "threshold": ">= 0.995",
+      "passed": true
+    },
+    "role_spotcheck_50_accuracy": {
+      "value": 0.996,
+      "threshold": ">= 0.98",
+      "passed": true
+    },
+    "walk_forward_g3_plus_gain_pp_vs_b0": {
+      "value": 36.49,
+      "threshold": ">= 5.0",
+      "passed": true
+    },
+    "walk_forward_g3_plus_gain_pp_vs_b1": {
+      "value": 37.22,
+      "threshold": ">= 3.0",
+      "passed": true
+    },
+    "brier_vs_b2_side_baseline": {
+      "value": 0.224,
+      "threshold": "< 0.2501",
+      "passed": true
+    },
+    "ece": {
+      "value": 0.0285,
+      "threshold": "<= 0.05",
+      "passed": true
+    },
+    "etl_wall_clock_sec": {
+      "value": 12.39,
+      "threshold": "< 90.0",
+      "passed": true
+    },
+    "draft_step_recompute_p95_ms": {
+      "value": 1.01,
+      "threshold": "< 50.0",
+      "passed": true
+    },
+    "cross_era_roster_bleed_count": {
+      "value": 0,
+      "threshold": "== 0",
+      "passed": true
+    },
+    "all_passed": true
+  },
+  "external_falsification_check": {
+    "source": "ideas.md external falsification criteria",
+    "g3_plus_recall5_gain_pp": 36.49,
+    "g3_plus_recall5_gain_threshold_pp": 3.0,
+    "brier_engine": 0.224,
+    "brier_side_baseline": 0.2501,
+    "brier_beats_side_baseline": true,
+    "passed": true
+  },
+  "corpus": {
+    "total_series_scanned": 745,
+    "valid_series_count": 728,
+    "invalid_series_excluded": 17,
+    "invalid_sessions_dropped": 18,
+    "invalid_games_excluded": 44,
+    "total_valid_games": 1697,
+    "single_game_valid_series": 172,
+    "multi_game_valid_series": 556,
+    "bo1_format_valid_series": 171,
+    "games_by_number": {
+      "g1": 728,
+      "g2": 556,
+      "g3": 307,
+      "g4": 76,
+      "g5": 30
+    },
+    "g3_plus_series_count": 307,
+    "g3_plus_games": 413,
+    "cloud9_kia_series_count": 53,
+    "cloud9_kia_games_count": 142,
+    "seasons": {
+      "2025": {
+        "series": 526,
+        "games": 1253
+      },
+      "2026": {
+        "series": 202,
+        "games": 444
+      }
+    },
+    "data_date_range": [
+      "2025-01-15",
+      "2026-10-13"
+    ],
+    "etl_wall_seconds": 12.39,
+    "role_inference": {
+      "role_inference_coverage": 1.0,
+      "player_slots": 16970,
+      "role_spotcheck_50_accuracy": 0.996,
+      "role_spotcheck_slots": 500,
+      "role_spotcheck_seed": 20261216
+    }
+  },
+  "walk_forward_all_g3_plus": {
+    "description": "expanding window; weights refit monthly on all earlier months; features use only earlier games",
+    "n_games": 413,
+    "slots": {
+      "baseline_global_pick_rate": {
+        "top5_ban_recall_overall": 0.1959,
+        "top5_ban_recall_g3_plus": 0.1959,
+        "top5_pick_recall_overall": 0.0736,
+        "top5_pick_recall_g3_plus": 0.0736,
+        "slots": {
+          "ban_overall": 4125,
+          "ban_g3_plus": 4125,
+          "pick_overall": 4130,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.6565
+      },
+      "baseline_single_game_team": {
+        "top5_ban_recall_overall": 0.2795,
+        "top5_ban_recall_g3_plus": 0.2795,
+        "top5_pick_recall_overall": 0.0663,
+        "top5_pick_recall_g3_plus": 0.0663,
+        "slots": {
+          "ban_overall": 4125,
+          "ban_g3_plus": 4125,
+          "pick_overall": 4130,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.6726
+      },
+      "fearlessroom_engine": {
+        "top5_ban_recall_overall": 0.5292,
+        "top5_ban_recall_g3_plus": 0.5292,
+        "top5_pick_recall_overall": 0.4385,
+        "top5_pick_recall_g3_plus": 0.4385,
+        "slots": {
+          "ban_overall": 4125,
+          "ban_g3_plus": 4125,
+          "pick_overall": 4130,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.0
+      },
+      "ablation_global_pick_rate_fearless_filtered": {
+        "top5_ban_recall_overall": 0.3515,
+        "top5_ban_recall_g3_plus": 0.3515,
+        "top5_pick_recall_overall": 0.2695,
+        "top5_pick_recall_g3_plus": 0.2695,
+        "slots": {
+          "ban_overall": 4125,
+          "ban_g3_plus": 4125,
+          "pick_overall": 4130,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.0
+      }
+    },
+    "all_games_slots": {
+      "baseline_global_pick_rate": {
+        "top5_ban_recall_overall": 0.2769,
+        "top5_ban_recall_g1_g2": 0.303,
+        "top5_pick_recall_overall": 0.1805,
+        "top5_pick_recall_g1_g2": 0.2149,
+        "top5_ban_recall_g3_plus": 0.1959,
+        "top5_pick_recall_g3_plus": 0.0736,
+        "slots": {
+          "ban_overall": 16952,
+          "ban_g1_g2": 12827,
+          "pick_overall": 16970,
+          "pick_g1_g2": 12840,
+          "ban_g3_plus": 4125,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.509
+      },
+      "baseline_single_game_team": {
+        "top5_ban_recall_overall": 0.3259,
+        "top5_ban_recall_g1_g2": 0.3408,
+        "top5_pick_recall_overall": 0.1725,
+        "top5_pick_recall_g1_g2": 0.2066,
+        "top5_ban_recall_g3_plus": 0.2795,
+        "top5_pick_recall_g3_plus": 0.0663,
+        "slots": {
+          "ban_overall": 16952,
+          "ban_g1_g2": 12827,
+          "pick_overall": 16970,
+          "pick_g1_g2": 12840,
+          "ban_g3_plus": 4125,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.5266
+      },
+      "fearlessroom_engine": {
+        "top5_ban_recall_overall": 0.4894,
+        "top5_ban_recall_g1_g2": 0.4767,
+        "top5_pick_recall_overall": 0.4341,
+        "top5_pick_recall_g1_g2": 0.4327,
+        "top5_ban_recall_g3_plus": 0.5292,
+        "top5_pick_recall_g3_plus": 0.4385,
+        "slots": {
+          "ban_overall": 16952,
+          "ban_g1_g2": 12827,
+          "pick_overall": 16970,
+          "pick_g1_g2": 12840,
+          "ban_g3_plus": 4125,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.0
+      },
+      "ablation_global_pick_rate_fearless_filtered": {
+        "top5_ban_recall_overall": 0.341,
+        "top5_ban_recall_g1_g2": 0.3376,
+        "top5_pick_recall_overall": 0.2683,
+        "top5_pick_recall_g1_g2": 0.2679,
+        "top5_ban_recall_g3_plus": 0.3515,
+        "top5_pick_recall_g3_plus": 0.2695,
+        "slots": {
+          "ban_overall": 16952,
+          "ban_g1_g2": 12827,
+          "pick_overall": 16970,
+          "pick_g1_g2": 12840,
+          "ban_g3_plus": 4125,
+          "pick_g3_plus": 4130
+        },
+        "illegal_fearless_violation_rate": 0.0
+      }
+    },
+    "win_probability": {
+      "baseline_side_prior": {
+        "brier": 0.2501,
+        "log_loss": 0.6935,
+        "accuracy": 0.5268,
+        "ece": 0.0093
+      },
+      "baseline_single_game_team": {
+        "brier": 0.2232,
+        "log_loss": 0.6376,
+        "accuracy": 0.6364,
+        "ece": 0.0355
+      },
+      "fearlessroom_engine": {
+        "brier": 0.224,
+        "log_loss": 0.64,
+        "accuracy": 0.6394,
+        "ece": 0.0285,
+        "pre_draft_brier": 0.2206
+      },
+      "n_games": 1697,
+      "blue_win_rate_observed": 0.5268
+    },
+    "win_probability_g3_plus": {
+      "baseline_side_prior": {
+        "brier": 0.2461,
+        "log_loss": 0.6852,
+        "accuracy": 0.5714,
+        "ece": 0.0382
+      },
+      "baseline_single_game_team": {
+        "brier": 0.23,
+        "log_loss": 0.6533,
+        "accuracy": 0.6416,
+        "ece": 0.0565
+      },
+      "fearlessroom_engine": {
+        "brier": 0.2309,
+        "log_loss": 0.6566,
+        "accuracy": 0.6344,
+        "ece": 0.0783,
+        "pre_draft_brier": 0.2276
+      },
+      "n_games": 413,
+      "blue_win_rate_observed": 0.5714
+    }
+  },
+  "holdout_2026_lcs_lec_g3_plus": {
+    "description": "weights fit on 2025 only; evaluated on 2026 (LEC + LCS); features use only earlier games",
+    "train_boundary": {
+      "train_last_game": "2025-09-28",
+      "test_first_game": "2026-01-17"
+    },
+    "train_games": 1253,
+    "test_games": 444,
+    "test_events": [
+      "LCS - Promotion 2026",
+      "LCS - Split 1 2026",
+      "LCS - Split 2 2026",
+      "LCS - Split 3 2026",
+      "LEC - LEC Versus 2026",
+      "LEC - Spring 2026"
+    ],
+    "n_games_g3_plus": 106,
+    "slots_g3_plus": {
+      "baseline_global_pick_rate": {
+        "top5_ban_recall_overall": 0.1906,
+        "top5_ban_recall_g3_plus": 0.1906,
+        "top5_pick_recall_overall": 0.0802,
+        "top5_pick_recall_g3_plus": 0.0802,
+        "slots": {
+          "ban_overall": 1060,
+          "ban_g3_plus": 1060,
+          "pick_overall": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.6371
+      },
+      "baseline_single_game_team": {
+        "top5_ban_recall_overall": 0.2755,
+        "top5_ban_recall_g3_plus": 0.2755,
+        "top5_pick_recall_overall": 0.0858,
+        "top5_pick_recall_g3_plus": 0.0858,
+        "slots": {
+          "ban_overall": 1060,
+          "ban_g3_plus": 1060,
+          "pick_overall": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.6236
+      },
+      "fearlessroom_engine": {
+        "top5_ban_recall_overall": 0.4991,
+        "top5_ban_recall_g3_plus": 0.4991,
+        "top5_pick_recall_overall": 0.4198,
+        "top5_pick_recall_g3_plus": 0.4198,
+        "slots": {
+          "ban_overall": 1060,
+          "ban_g3_plus": 1060,
+          "pick_overall": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.0
+      },
+      "ablation_global_pick_rate_fearless_filtered": {
+        "top5_ban_recall_overall": 0.3472,
+        "top5_ban_recall_g3_plus": 0.3472,
+        "top5_pick_recall_overall": 0.2651,
+        "top5_pick_recall_g3_plus": 0.2651,
+        "slots": {
+          "ban_overall": 1060,
+          "ban_g3_plus": 1060,
+          "pick_overall": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.0
+      }
+    },
+    "slots_all": {
+      "baseline_global_pick_rate": {
+        "top5_ban_recall_overall": 0.2992,
+        "top5_ban_recall_g1_g2": 0.3332,
+        "top5_pick_recall_overall": 0.1703,
+        "top5_pick_recall_g1_g2": 0.1985,
+        "top5_ban_recall_g3_plus": 0.1906,
+        "top5_pick_recall_g3_plus": 0.0802,
+        "slots": {
+          "ban_overall": 4439,
+          "ban_g1_g2": 3379,
+          "pick_overall": 4440,
+          "pick_g1_g2": 3380,
+          "ban_g3_plus": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.5017
+      },
+      "baseline_single_game_team": {
+        "top5_ban_recall_overall": 0.308,
+        "top5_ban_recall_g1_g2": 0.3181,
+        "top5_pick_recall_overall": 0.1579,
+        "top5_pick_recall_g1_g2": 0.1805,
+        "top5_ban_recall_g3_plus": 0.2755,
+        "top5_pick_recall_g3_plus": 0.0858,
+        "slots": {
+          "ban_overall": 4439,
+          "ban_g1_g2": 3379,
+          "pick_overall": 4440,
+          "pick_g1_g2": 3380,
+          "ban_g3_plus": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.4848
+      },
+      "fearlessroom_engine": {
+        "top5_ban_recall_overall": 0.4616,
+        "top5_ban_recall_g1_g2": 0.4498,
+        "top5_pick_recall_overall": 0.3975,
+        "top5_pick_recall_g1_g2": 0.3905,
+        "top5_ban_recall_g3_plus": 0.4991,
+        "top5_pick_recall_g3_plus": 0.4198,
+        "slots": {
+          "ban_overall": 4439,
+          "ban_g1_g2": 3379,
+          "pick_overall": 4440,
+          "pick_g1_g2": 3380,
+          "ban_g3_plus": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.0
+      },
+      "ablation_global_pick_rate_fearless_filtered": {
+        "top5_ban_recall_overall": 0.3638,
+        "top5_ban_recall_g1_g2": 0.369,
+        "top5_pick_recall_overall": 0.248,
+        "top5_pick_recall_g1_g2": 0.2426,
+        "top5_ban_recall_g3_plus": 0.3472,
+        "top5_pick_recall_g3_plus": 0.2651,
+        "slots": {
+          "ban_overall": 4439,
+          "ban_g1_g2": 3379,
+          "pick_overall": 4440,
+          "pick_g1_g2": 3380,
+          "ban_g3_plus": 1060,
+          "pick_g3_plus": 1060
+        },
+        "illegal_fearless_violation_rate": 0.0
+      }
+    },
+    "win_probability": {
+      "baseline_side_prior": {
+        "brier": 0.2485,
+        "log_loss": 0.6902,
+        "accuracy": 0.5473,
+        "ece": 0.0276
+      },
+      "baseline_single_game_team": {
+        "brier": 0.2263,
+        "log_loss": 0.6461,
+        "accuracy": 0.6396,
+        "ece": 0.0515
+      },
+      "fearlessroom_engine": {
+        "brier": 0.2249,
+        "log_loss": 0.6461,
+        "accuracy": 0.6734,
+        "ece": 0.0715,
+        "pre_draft_brier": 0.2237
+      },
+      "n_games": 444,
+      "blue_win_rate_observed": 0.5473
+    }
+  },
+  "model": {
+    "pick_features": [
+      "global_pick",
+      "team_pick",
+      "comfort_open",
+      "role_fit_open",
+      "opp_comfort_open",
+      "synergy",
+      "counter",
+      "macro_fit"
+    ],
+    "pick_weights": [
+      0.72188,
+      0.08731,
+      0.42176,
+      0.1046,
+      -0.07403,
+      0.55387,
+      0.4762,
+      0.11075
+    ],
+    "ban_features": [
+      "global_ban",
+      "team_ban",
+      "banned_against_opp",
+      "opp_comfort_open",
+      "opp_role_fit_open",
+      "global_pick",
+      "counter_vs_us",
+      "macro_fit_opp"
+    ],
+    "ban_weights": [
+      -0.03567,
+      0.51879,
+      0.5084,
+      0.48304,
+      0.02587,
+      -0.29006,
+      0.02116,
+      0.10746
+    ],
+    "win_features": [
+      "intercept",
+      "elo_diff",
+      "form_diff",
+      "early_diff",
+      "draft_wr_diff",
+      "comfort_diff",
+      "squeeze_diff"
+    ],
+    "win_weights": [
+      0.16886,
+      0.75133,
+      0.49173,
+      0.47678,
+      0.04761,
+      -0.00552,
+      0.50945
+    ],
+    "team_win_features": [
+      "intercept",
+      "form_diff"
+    ],
+    "team_win_weights": [
+      0.17227,
+      1.07877
+    ],
+    "fitted_on_games": 1697
+  },
+  "draft_step_latency": {
+    "team_id": "47351",
+    "games_replayed": 25,
+    "steps_timed": 500,
+    "p50_ms": 0.35,
+    "p95_ms": 1.01,
+    "max_ms": 1.11
+  },
+  "roster_eras": {
+    "cross_era_roster_bleed_count": 0,
+    "cloud9_kia_eras": [
+      {
+        "era_id": "47351-e1",
+        "games": 64,
+        "events": [
+          "LTA North - Split 1 2025",
+          "LTA Cross-Conference - Split 1 2025",
+          "LTA North - Split 2 2025",
+          "LTA North - Split 3 2025"
+        ],
+        "start": "2025-01-25",
+        "end": "2025-09-05"
+      },
+      {
+        "era_id": "47351-e2",
+        "games": 46,
+        "events": [
+          "LCS - Split 1 2026",
+          "LCS - Split 2 2026"
+        ],
+        "start": "2026-01-24",
+        "end": "2026-06-13"
+      },
+      {
+        "era_id": "47351-e3",
+        "games": 32,
+        "events": [
+          "LCS - Split 3 2026"
+        ],
+        "start": "2026-07-26",
+        "end": "2026-10-03"
+      }
+    ]
+  },
+  "bench_wall_seconds": 18.4,
+  "bench_feature_collection_seconds": 4.5,
+  "history_games_ingested": 1697,
+  "git_grid_data_leak_count": 0
+}

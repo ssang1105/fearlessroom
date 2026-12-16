@@ -1,0 +1,15 @@
+/* 1-Page Match Prep Brief: high-contrast light print. Only the brief is printed. */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  html, body { background: #fff !important; color: #000 !important; }
+  .app > *:not(.overlay--brief), .no-print { display: none !important; }
+  .overlay--brief { position: static; background: none; padding: 0; display: block; }
+  .brief { width: 100%; box-shadow: none; border-radius: 0; padding: 0; background: #fff; color: #000; gap: 10px; font-size: 11px; }
+  .brief__table th { border-bottom-color: #000; color: #000; }
+  .brief__table td { padding: 3px 4px; border-bottom-color: #999; }
+  .brief__table tr.is-cliff td { background: #eee !important; font-weight: 700; }
+  .brief h2 { font-size: 13px; margin-bottom: 4px; }
+  .brief__head h1 { font-size: 22px; }
+  .brief__legal { color: #000; }
+  .brief__disclaimer { display: block !important; position: static; margin: 0; padding: 6px 0 0; background: none; color: #000; border-top-color: #000; font-size: 10px; }
+}

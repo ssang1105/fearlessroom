@@ -1,0 +1,129 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from fearlessroom.api.server import create_app
+
+
+@pytest.fixture(scope="module")
+def client(aggregates_dir, bench_file):
+    return TestClient(create_app(aggregates_dir, bench_file))
+
+
+def test_health_meta_teams(client):
+    assert client.get("/api/health").json()["status"] == "ok"
+    meta = client.get("/api/meta").json()
+    assert meta["manifest"]["total_valid_games"] > 0
+    assert "not endorsed by Riot Games" in meta["disclaimer"]
+    teams = client.get("/api/teams").json()
+    assert {t["name"] for t in teams} == {"Team North", "Team South", "Team East"}
+
+
+def test_scouting_and_macro_by_name_and_era(client):
+    s = client.get("/api/teams/Team North/scouting").json()
+    matrix = s["series_pool_stress_matrix"]["matrix"]
+    assert set(matrix) == {"TOP", "JNG", "MID", "BOT", "SUP"}
+    cliff = matrix["TOP"]["pool_cliff"]
+    assert {"g1_g2", "g3_g5", "cliff_win_rate_pp", "evidence_series_ids_g3_plus"} <= cliff.keys()
+    assert (
+        cliff["g3_g5"]["win_rate_ci95"][0]
+        <= cliff["g3_g5"]["win_rate_eb"]
+        <= cliff["g3_g5"]["win_rate_ci95"][1]
+    )
+    m = client.get("/api/teams/t1/macro?era=all").json()["macro_receipt"]
+    assert m["evidence"]["series_ids"] and "networth_diff_15" in m
+    assert client.get("/api/teams/Nobody/macro").status_code == 404
+
+
+def test_draft_session_actions_branches_and_compare(client):
+    session = client.post("/api/draft/session", json={"team_a": "t1", "team_b": "t2", "best_of": 3})
+    sid = session.json()["session_id"]
+    rec = client.post("/api/draft/recommend", json={"session_id": sid}).json()
+    assert rec["kind"] == "ban" and len(rec["recommendations"]) == 5
+    assert "pool_squeeze" in rec
+    first = rec["recommendations"][0]["champion"]
+    r = client.post("/api/draft/action", json={"session_id": sid, "champion": first})
+    assert r.status_code == 200
+    bad = client.post("/api/draft/action", json={"session_id": sid, "champion": first})
+    assert bad.status_code == 422 and bad.json()["detail"]["code"] == "already_banned"
+    fork = client.post("/api/draft/branch", json={"session_id": sid, "from_branch": "A", "new_branch": "B"})
+    assert fork.status_code == 200
+    client.post("/api/draft/action", json={"session_id": sid, "branch": "B", "undo": True})
+    board = client.get(f"/api/draft/compare?session_id={sid}").json()
+    assert len(board["A"]["state"]["games"][0]["actions"]) == 1
+    assert len(board["B"]["state"]["games"][0]["actions"]) == 0
+
+
+def test_brief_and_bench(client):
+    brief = client.get("/api/teams/t1/brief?vs=t2").json()
+    assert brief["game1_target_bans_for_team"]["kind"] == "ban"
+    assert brief["opponent_macro"]["games"] > 0
+    assert client.get("/api/bench").json()["acceptance"]["all_passed"] is True
+
+
+@pytest.fixture(scope="module")
+def home_client(aggregates_dir, bench_file, tmp_path_factory):
+    dist = tmp_path_factory.mktemp("dist")
+    (dist / "assets").mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>FearlessRoom</title>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    return TestClient(create_app(aggregates_dir, bench_file, dist, home_team="t1"))
+
+
+def test_preset_seeds_a_real_series_mid_way(home_client):
+    preset = home_client.get("/api/preset/default").json()
+    seed = preset["seed"]
+    assert preset["team"]["id"] == "t1" and seed["games_played"] == 2 and seed["games_in_series"] == 3
+    r = home_client.post(
+        "/api/draft/session",
+        json={
+            "team_a": "t1",
+            "team_b": preset["opponent"]["id"],
+            "seed_series_id": seed["series_id"],
+            "seed_games": seed["games_played"],
+        },
+    ).json()
+    state = r["state"]
+    real = home_client.get(f"/api/series/{seed['series_id']}").json()
+    real_picks = {c for g in real["games"][:2] for side in ("blue", "red") for c in g[side]["picks"]}
+    assert set(state["fearless_locked"]) == real_picks and len(real_picks) == 20
+    assert [g["game_number"] for g in state["games"]] == [1, 2, 3]
+    assert state["games"][2]["blue_team"] == real["games"][2]["blue"]["team_id"]
+    locked = home_client.post(
+        "/api/draft/action", json={"session_id": r["session_id"], "champion": state["fearless_locked"][0]}
+    )
+    assert locked.status_code == 422 and locked.json()["detail"]["code"] == "fearless_locked"
+
+
+def test_preset_vs_team_and_unknown_series(home_client):
+    assert home_client.get("/api/preset/default?vs=t3").json()["opponent"]["name"] == "Team East"
+    assert home_client.get("/api/series/nope").status_code == 404
+    bad = home_client.post(
+        "/api/draft/session", json={"team_a": "t1", "team_b": "t2", "seed_series_id": "nope"}
+    )
+    assert bad.status_code == 404
+    meta = home_client.get("/api/meta").json()
+    assert set(meta["champion_roles"].values()) <= {"TOP", "JNG", "MID", "BOT", "SUP"}
+
+
+def test_web_app_is_served_next_to_the_api(home_client):
+    assert "FearlessRoom" in home_client.get("/").text
+    assert "FearlessRoom" in home_client.get("/some/deep/link").text
+    assert home_client.get("/assets/app.js").status_code == 200
+    assert home_client.get("/api/nope").status_code == 404
+    assert home_client.get("/api/health").json()["status"] == "ok"
+
+
+def test_cache_headers(home_client):
+    assert home_client.get("/assets/app.js").headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert home_client.get("/").headers["cache-control"] == "no-cache"
+    assert home_client.get("/api/health").headers["cache-control"] == "no-cache"
+
+
+def test_series_receipt_from_public_summary(home_client):
+    sid = home_client.get("/api/preset/default").json()["seed"]["series_id"]
+    s = home_client.get(f"/api/series/{sid}").json()
+    g = s["games"][0]
+    assert len(s["date"]) == 10 and s["format"].startswith("best-of-")
+    assert len(g["draft"]) == 20 and g["draft"][0][0] == 1
+    assert {"team_id", "name", "won", "picks", "bans", "players"} <= g["blue"].keys()
+    assert "game_id" not in g and "duration_s" not in g

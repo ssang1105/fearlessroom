@@ -1,0 +1,33 @@
+/* Stitch v3 design contract (ui-spec.md section 3, stitch/DESIGN.md). */
+:root {
+  --bg-canvas: #0B111A;
+  --bg-panel: #121A26;
+  --bg-card: #192334;
+  --bg-hover: #212E42;
+  --border-hairline: #243247;
+
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #94A3B8;
+  --ink-muted: #64748B;
+  --ink-on-blue: #06131E;
+
+  --blue-side: #00A8E8;
+  --blue-tint: #0C293B;
+  --red-side: #E5484D;
+  --red-tint: #33171D;
+  --cliff-amber: #F59E0B;
+  --cliff-tint: #2D210E;
+  --pinch-emerald: #10B981;
+  --pinch-tint: #0D2922;
+  --locked-slate: #334155;
+  --locked-game-gold: #D99B26;
+
+  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, ui-monospace, monospace;
+
+  --radius-chip: 4px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.35);
+}

@@ -1,0 +1,42 @@
+# Machine-readable submission summary. Numbers live in bench/results.json only.
+project: FearlessRoom
+tagline: Fearless Draft war room for League of Legends coaches
+hackathon: "Cloud9 x JetBrains: Sky's The Limit Hackathon 2026"
+category: "Category 2 (LoL): Macro Scouting & Draft Management System"
+bonus: "Best AI-Powered Workflow Story"
+stage: 2
+deadline:
+  kst: "2027-01-13 04:00 KST"
+  utc: "2027-01-12 19:00 UTC"
+  pst: "2027-01-12 11:00 PST"
+team:
+  github_handle: ssang1105
+  devpost_handle: "<devpost-handle>"   # filled in at submission time
+license: MIT (source code only; GRID data excluded)
+repository_status: local only, not published
+demo_url: null            # set when the hosted demo is published
+video_url: null           # set when the demo video is published
+jetbrains:
+  ide_project: .idea/
+  run_configurations:
+    - .idea/runConfigurations/FearlessRoom_Tests.xml
+    - .idea/runConfigurations/FearlessRoom_Backtest.xml
+    - .idea/runConfigurations/FearlessRoom_Serve.xml
+    - .idea/runConfigurations/FearlessRoom_Web_Dev.xml
+  junie_guidelines: .junie/guidelines.md
+  air_workflow_log: .air/workflow-log.md
+  showcase: AI_SHOWCASE.md
+verification:
+  offline: [make lint, make test, make build-web, make verify-ui, make submit-check]
+  with_grid_data: [make etl, make bench]
+  results: bench/results.json
+data:
+  source: GRID Esports GmbH, Sky's The Limit 2026 starter (lol, meta)
+  location: outside the repository (STL_DATA_DIR)
+  committed: >-
+    data/aggregates/*.json: public pick/ban summary (draft_series.json, day-level dates,
+    no GRID game ids or telemetry), player pool cliffs, team macro profiles, ETL manifest,
+    model weights
+  not_committed: data/cache/ (per-game telemetry used only by make bench; gitignored)
+  attribution: docs/DATA_LICENSE_AND_ATTRIBUTION.md
+api_contract: docs/api-contract.md

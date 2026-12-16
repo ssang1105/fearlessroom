@@ -1,0 +1,38 @@
+[project]
+name = "fearlessroom"
+version = "0.1.0"
+description = "Fearless Draft war room for League of Legends coaches: Bo3/Bo5 lockout engine, Pool Cliff scouting and evidence-cited draft recommendations built on the GRID hackathon corpus."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+zstd = ["zstandard>=0.22"]
+
+[project.scripts]
+fearlessroom = "fearlessroom.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]  # the formatter wraps code; long string literals stay readable
