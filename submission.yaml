@@ -16,7 +16,14 @@ license: MIT (source code only; GRID data excluded, see docs/DATA_LICENSE_AND_AT
 repository_status: public
 repo_url: https://github.com/ssang1105/fearlessroom
 demo_url: https://fearlessroom.vercel.app
-video_url: null           # set when the demo video is published
+video_url: https://youtu.be/Vbc65iOTpZ0
+video_spec:
+  duration: "2:25"
+  duration_seconds: 145.0
+  resolution: 1080p
+  framerate: 30fps CFR
+  audio: "English narration + ambient BGM (-14.02 LUFS)"
+  visibility: Unlisted
 hosting:
   platform: Vercel (static web/dist on the CDN, FastAPI Python function at api/index.py)
   config: [vercel.json, .vercelignore, api/index.py]
