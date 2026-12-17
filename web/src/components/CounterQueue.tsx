@@ -1,4 +1,4 @@
-import { champStatus, lockedIn, ROLE_LABEL, signed } from "../domain";
+import { champStatus, lockedIn } from "../domain";
 import type { Role, SeriesState, StressMatrix } from "../types";
 import { ROLES } from "../types";
 
@@ -53,36 +53,4 @@ export function counterQueue(opp: StressMatrix, ours: StressMatrix, state: Serie
   }
   flex.sort((a, b) => b.n - a.n);
   return [...deny.slice(0, 3), ...flex.slice(0, 2)];
-}
-
-interface Props {
-  rows: QueueRow[];
-  gameNumber: number;
-  kind: "ban" | "pick" | null;
-  busy: boolean;
-  onApply: (champion: string) => void;
-}
-
-export function CounterQueue({ rows, gameNumber, kind, busy, onApply }: Props) {
-  return (
-    <section className="card queue" data-testid="counter-queue">
-      <span className="micro">G{gameNumber} COUNTER QUEUE · NEXT ACTIONS</span>
-      {rows.length === 0 && <span className="muted">Every scouted comfort champion is already locked or used.</span>}
-      {rows.map((r) => {
-        const fits = (r.action === "DENY BAN" && kind === "ban") || (r.action === "FLEX PICK" && kind === "pick");
-        return (
-          <div key={`${r.action}-${r.champion}`} className="queue__row">
-            <span className="queue__champ">{r.champion}</span>
-            <span className={`badge ${r.action === "DENY BAN" ? "badge--red" : "badge--blue"}`}>{r.action}</span>
-            <span className="queue__ev mono muted">
-              {r.player} {ROLE_LABEL[r.role]} · n={r.n} on it · G3-5 GD@15 {signed(r.gd15)} (n={r.gdN})
-            </span>
-            <button className="btn btn--sm" disabled={!fits || busy} onClick={() => onApply(r.champion)}>
-              {fits ? (r.action === "DENY BAN" ? "Ban now" : "Pick now") : r.action === "DENY BAN" ? "Ban turn" : "Pick turn"}
-            </button>
-          </div>
-        );
-      })}
-    </section>
-  );
 }

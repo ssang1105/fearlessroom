@@ -7,8 +7,8 @@ import { counterQueue } from "./components/CounterQueue";
 import { DraftBoard } from "./components/DraftBoard";
 import { disclaimerLine, Footer } from "./components/Footer";
 import { Alert, Branch, Close, Flag, Undo } from "./components/Icons";
-import { LockRibbon } from "./components/LockRibbon";
 import { MacroDrawer } from "./components/MacroDrawer";
+import { MacroView } from "./components/MacroView";
 import { MobilePrep } from "./components/MobilePrep";
 import { PinchRail } from "./components/PinchRail";
 import { PrepBrief } from "./components/PrepBrief";
@@ -85,22 +85,29 @@ export interface ViewProps {
 
 function Desktop({ room, self, setSelf, onReceipt, onBrief, onCopy }: ViewProps) {
   const { snap, state, meta, scout, rec, compare, actions, busy, banner } = room;
+  const [pickerOpen, setPickerOpen] = useState(false);
   const comfort = useMemo(() => comfortLookup(scout ? [scout.ours, scout.opp] : []), [scout]);
   if (!snap || !state || !meta) return null;
+
   const g = current(state);
   const ourName = (state.team_a.id === snap.team ? state.team_a : state.team_b).name;
   const oppName = (state.team_a.id === snap.opp ? state.team_a : state.team_b).name;
   const suggested = new Set(rec?.recommendations.map((r) => r.champion) ?? []);
+  const queue = scout ? counterQueue(scout.opp.series_pool_stress_matrix, scout.ours.series_pool_stress_matrix, state) : [];
+
+  const targetTeamId = self ? snap.team : snap.opp;
+  const targetSide = g.blue_team === targetTeamId ? "blue" : "red";
 
   return (
     <>
       <TopBar room={room} onBrief={onBrief} />
-      <LockRibbon state={state} roles={meta.champion_roles} onTry={actions.apply} />
+
       {snap.view === "bench" && (
         <main className="main main--single">
           <BenchView />
         </main>
       )}
+
       {snap.view === "branch" && scout && (
         <main className="main main--single">
           <BranchView
@@ -121,60 +128,94 @@ function Desktop({ room, self, setSelf, onReceipt, onBrief, onCopy }: ViewProps)
           />
         </main>
       )}
+
+      {snap.view === "macro" && scout && (
+        <main className="main main--macro">
+          <MacroView
+            teamName={self ? ourName : oppName}
+            self={self}
+            oppName={oppName}
+            ourName={ourName}
+            macro={(self ? scout.oursMacro : scout.oppMacro).macro_receipt}
+            matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
+            onToggle={setSelf}
+            onReceipt={onReceipt}
+            onBrief={onBrief}
+            onBack={() => actions.setView("warroom")}
+          />
+        </main>
+      )}
+
       {snap.view === "warroom" && (
         <main className="main main--warroom">
-          <div className="col-left">
-            {scout ? (
-              <StressMatrix
-                matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
-                state={state}
-                teamName={self ? ourName : oppName}
-                squeeze={rec?.pool_squeeze[self ? snap.team : snap.opp] ?? compare[snap.branch]?.pool_squeeze[self ? snap.team : snap.opp]}
-                self={self}
-                oppName={oppName}
-                ourName={ourName}
-                onToggle={setSelf}
-              />
-            ) : (
-              <div className="skeleton" style={{ height: 172 }} />
-            )}
-            {banner && <RuleBannerView banner={banner} onClose={actions.dismissBanner} />}
-            <DraftBoard state={state} comfort={comfort} roles={meta.champion_roles} ourId={snap.team} />
-            <BoardControls room={room} />
-            <PinchRail
-              rec={rec}
-              actingName={rec ? teamOnSide(state, g, rec.acting_side).name : ""}
-              oppName={rec ? teamOnSide(state, g, rec.acting_side === "blue" ? "red" : "blue").name : ""}
-              roles={meta.champion_roles}
-              busy={busy}
-              onApply={actions.apply}
-            />
-            <ChampionPicker
-              champions={meta.champions}
-              roles={meta.champion_roles}
+          {scout ? (
+            <StressMatrix
+              matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
               state={state}
-              suggested={suggested}
-              busy={busy}
-              onPick={actions.apply}
+              teamName={self ? ourName : oppName}
+              squeeze={
+                rec?.pool_squeeze[self ? snap.team : snap.opp] ??
+                compare[snap.branch]?.pool_squeeze[self ? snap.team : snap.opp]
+              }
+              self={self}
+              oppName={oppName}
+              ourName={ourName}
+              onToggle={setSelf}
             />
-          </div>
-          <div className="col-right">
+          ) : (
+            <div className="skeleton" style={{ height: 142 }} />
+          )}
+
+          {banner && <RuleBannerView banner={banner} onClose={actions.dismissBanner} />}
+
+          <div className="workspace">
+            <div className="workspace__left">
+              <PinchRail
+                rec={rec}
+                actingName={rec ? teamOnSide(state, g, rec.acting_side).name : ""}
+                oppName={rec ? teamOnSide(state, g, rec.acting_side === "blue" ? "red" : "blue").name : ""}
+                queue={queue}
+                queueKind={state.next_slot?.kind ?? null}
+                roles={meta.champion_roles}
+                busy={busy}
+                onApply={actions.apply}
+                onOpenPicker={() => setPickerOpen(true)}
+              />
+
+              <DraftBoard
+                state={state}
+                comfort={comfort}
+                roles={meta.champion_roles}
+                ourId={snap.team}
+                ourMatrix={scout?.ours.series_pool_stress_matrix}
+                oppMatrix={scout?.opp.series_pool_stress_matrix}
+                onTryLock={actions.apply}
+                controls={<BoardControls room={room} />}
+              />
+            </div>
+
             {scout ? (
               <MacroDrawer
                 teamName={self ? ourName : oppName}
+                side={targetSide}
                 macro={(self ? scout.oursMacro : scout.oppMacro).macro_receipt}
-                matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
-                queue={counterQueue(scout.opp.series_pool_stress_matrix, scout.ours.series_pool_stress_matrix, state)}
-                gameNumber={g.game_number}
-                queueKind={state.next_slot?.kind ?? null}
-                busy={busy}
-                onReceipt={onReceipt}
-                onQueue={actions.apply}
+                onOpenMacro={() => actions.setView("macro")}
               />
             ) : (
-              <div className="skeleton" style={{ height: 720 }} />
+              <div className="skeleton macro-rail-skel" />
             )}
           </div>
+
+          <ChampionPicker
+            open={pickerOpen}
+            champions={meta.champions}
+            roles={meta.champion_roles}
+            state={state}
+            suggested={suggested}
+            busy={busy}
+            onPick={actions.apply}
+            onClose={() => setPickerOpen(false)}
+          />
         </main>
       )}
     </>
@@ -186,42 +227,81 @@ export function BoardControls({ room }: { room: WarRoom }) {
   if (!snap || !state) return null;
   const g = current(state);
   const complete = g.actions.length === 20;
+
   return (
     <div className="controls" data-testid="board-controls">
-      <div className="seg seg--sm plan-toggle" role="tablist" aria-label="Plan">
-        {(["A", "B"] as const).map((b) => (
+      <div className="controls__left">
+        <div className="pill-seg pill-seg--sm plan-toggle" role="tablist" aria-label="Plan">
+          {(["A", "B"] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              role="tab"
+              aria-selected={snap.branch === b}
+              className={snap.branch === b ? "on" : ""}
+              data-testid={`branch-${b}`}
+              disabled={busy || (b === "B" && !compare.B)}
+              onClick={() => actions.setBranch(b)}
+            >
+              Plan {b}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="btn-quiet btn-quiet--sm"
+          data-testid="fork-plan-b"
+          disabled={busy || !!compare.B}
+          onClick={actions.forkPlanB}
+        >
+          <Branch size={14} />
+          <span>{compare.B ? "Plan B ready" : "Fork Plan B here"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn-quiet btn-quiet--sm"
+          data-testid="undo"
+          disabled={busy || !g.actions.length}
+          onClick={actions.undo}
+        >
+          <Undo size={14} />
+          <span>Undo</span>
+        </button>
+
+        {complete && !state.finished ? (
+          ([g.blue_team, g.red_team] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="btn-secondary btn-secondary--sm"
+              data-testid={`finish-win-${id}`}
+              disabled={busy}
+              onClick={() => actions.finishGame(id)}
+            >
+              <Flag size={14} />
+              <span>{(state.team_a.id === id ? state.team_a : state.team_b).name} won · Next game</span>
+            </button>
+          ))
+        ) : (
           <button
-            key={b}
-            className={snap.branch === b ? "on" : ""}
-            data-testid={`branch-${b}`}
-            disabled={busy || (b === "B" && !compare.B)}
-            onClick={() => actions.setBranch(b)}
+            type="button"
+            className="btn-quiet btn-quiet--sm"
+            data-testid="finish-game-disabled"
+            disabled
+            title="Complete all 20 steps first"
           >
-            Plan {b}
+            <Flag size={14} />
+            <span>Finish Game, Next Game</span>
           </button>
-        ))}
+        )}
       </div>
-      <button className="btn btn--sm" data-testid="fork-plan-b" disabled={busy || !!compare.B} onClick={actions.forkPlanB}>
-        <Branch size={14} /> {compare.B ? "Plan B ready" : "Fork Plan B here"}
-      </button>
-      <span className="controls__step mono muted">
+
+      <span className="controls__step tabular">
         G{g.game_number} · step {Math.min(g.actions.length + 1, 20)}/20 · score{" "}
         {state.score[state.team_a.id]}-{state.score[state.team_b.id]}
       </span>
-      <button className="btn btn--sm" data-testid="undo" disabled={busy || !g.actions.length} onClick={actions.undo}>
-        <Undo size={14} /> Undo
-      </button>
-      {complete && !state.finished
-        ? ([g.blue_team, g.red_team] as const).map((id) => (
-            <button key={id} className="btn btn--sm btn--primary" disabled={busy} onClick={() => actions.finishGame(id)}>
-              <Flag size={14} /> {(state.team_a.id === id ? state.team_a : state.team_b).name} won · Next game
-            </button>
-          ))
-        : (
-          <button className="btn btn--sm" disabled title="Complete all 20 steps first">
-            <Flag size={14} /> Finish Game, Next Game
-          </button>
-        )}
     </div>
   );
 }
@@ -229,20 +309,18 @@ export function BoardControls({ room }: { room: WarRoom }) {
 export function RuleBannerView({ banner, onClose }: { banner: RuleBanner; onClose: () => void }) {
   const text =
     banner.code === "fearless_locked"
-      ? `Blocked by Fearless Rule: ${banner.champion} was locked in G${banner.game ?? "?"}`
+      ? `Locked in Game ${banner.game ?? "?"} (Fearless Draft Rule): ${banner.champion} cannot be picked or banned again`
       : banner.code === "already_banned"
         ? `${banner.champion} is already banned this game`
         : banner.code === "already_picked"
           ? `${banner.champion} is already picked this game`
           : `${banner.champion} rejected: ${banner.code}`;
+
   return (
-    <div className="rule-banner" role="alert" data-testid="rule-banner" data-code={banner.code}>
+    <div className="rule-toast" role="alert" data-testid="rule-banner" data-code={banner.code}>
       <Alert size={16} />
       <span>{text}</span>
-      <span className="mono muted small" title={`HTTP 422 ${banner.code}: the action was not applied`}>
-        FEARLESS RULE GUARD · BLOCKED
-      </span>
-      <button className="icon-btn" aria-label="Dismiss" onClick={onClose}>
+      <button type="button" className="icon-btn icon-btn--xs" aria-label="Dismiss" onClick={onClose}>
         <Close size={14} />
       </button>
     </div>
@@ -253,13 +331,9 @@ function Skeleton({ mobile }: { mobile: boolean }) {
   return (
     <div className="app app--loading" data-testid="loading">
       <div className="skeleton" style={{ height: 56 }} />
-      <div className="skeleton" style={{ height: 44 }} />
-      <div className={mobile ? "" : "main main--warroom"}>
-        <div className="col-left">
-          <div className="skeleton" style={{ height: 172 }} />
-          <div className="skeleton" style={{ height: 330 }} />
-        </div>
-        {!mobile && <div className="col-right"><div className="skeleton" style={{ height: 560 }} /></div>}
+      <div className={mobile ? "m-body" : "main main--warroom"}>
+        <div className="skeleton" style={{ height: 112 }} />
+        <div className="skeleton" style={{ height: 420 }} />
       </div>
     </div>
   );
@@ -269,8 +343,8 @@ function Fatal({ message }: { message: string }) {
   return (
     <div className="fatal">
       <h1>FearlessRoom could not load its data</h1>
-      <p className="mono">{message}</p>
-      <p className="muted">Run `make etl`, `make bench` and `make serve`, then reload.</p>
+      <p className="font-id">{message}</p>
+      <p className="t-secondary">Run make etl, make bench and make serve, then reload.</p>
     </div>
   );
 }

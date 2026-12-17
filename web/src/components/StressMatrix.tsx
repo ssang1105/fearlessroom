@@ -1,7 +1,7 @@
-import { champStatus, cliffSummary, gold, lockedIn, ROLE_LABEL, signed, worstCliff } from "../domain";
+import { champStatus, ci, gold, lockedIn, ROLE_LABEL, ROLE_LANE_NAME, worstCliff } from "../domain";
+import { shortName } from "../names";
 import type { Role, SeriesState, Squeeze, StressMatrix as Matrix } from "../types";
 import { ROLES } from "../types";
-import { Alert, RoleIcon } from "./Icons";
 
 interface Props {
   matrix: Matrix;
@@ -12,44 +12,78 @@ interface Props {
   oppName: string;
   ourName: string;
   onToggle: (self: boolean) => void;
-  compact?: boolean;
 }
 
-export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, ourName, onToggle, compact }: Props) {
+export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, ourName, onToggle }: Props) {
   const worst = worstCliff(matrix);
-  const w = worst ? matrix.matrix[worst] : null;
-  const g = state.games.length;
+  const locks = lockedIn(state);
+
+  // Determine tightest role dynamically from live pool squeeze (fallback to cliff role or lowest open count)
+  const tightestRole: Role =
+    squeeze?.tightest_role ??
+    worst ??
+    [...ROLES].sort((a, b) => {
+      const oa = matrix.matrix[a].top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
+      const ob = matrix.matrix[b].top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
+      return oa - ob;
+    })[0];
+
+  const tightCell = matrix.matrix[tightestRole];
+  const tightOpen = tightCell.top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
+  const tightTotal = tightCell.top_champions.length;
+  const cliffRole = worst ?? tightestRole;
+  const cliffCell = matrix.matrix[cliffRole];
+  const cliffDelta = cliffCell.pool_cliff.cliff_lane_gd15;
+  const cliffN = cliffCell.pool_cliff.g3_g5.lane_gd15.n;
+
+  const subline =
+    cliffDelta != null && cliffDelta < 0
+      ? `${tightOpen} of ${tightTotal} comfort picks open · pool cliff ${gold(cliffDelta)} GD@15 vs G1-2 · n=${cliffN}`
+      : `${tightOpen} of ${tightTotal} comfort picks open · ${matrix.games} games scouted`;
+
   return (
-    <section className="panel stress" data-testid="stress-matrix">
-      <div className="stress__head">
-        <h2 className="micro t-blue" title={g > 1 ? `G1-G${g - 1} Fearless locks applied` : undefined}>
-          SERIES POOL STRESS MATRIX
-        </h2>
-        <div className="seg seg--sm" role="tablist" aria-label="Scouting side">
-          <button className={!self ? "on" : ""} data-testid="matrix-opp" onClick={() => onToggle(false)}>
-            OPP · {oppName}
+    <section className="stress-wrap" data-testid="stress-matrix">
+      <div className="headline-row">
+        <div className="headline-row__copy">
+          <h1 className="screen-headline" data-testid="warroom-headline">
+            {teamName} {ROLE_LANE_NAME[tightestRole]} has the tightest pool
+          </h1>
+          <span className="headline-sub tabular">{subline}</span>
+        </div>
+        <div className="pill-seg pill-seg--sm" role="tablist" aria-label="Scouting side">
+          <button
+            type="button"
+            role="tab"
+            className={!self ? "on" : ""}
+            aria-selected={!self}
+            data-testid="matrix-opp"
+            onClick={() => onToggle(false)}
+          >
+            {shortName(oppName)}
           </button>
-          <button className={self ? "on" : ""} data-testid="matrix-self" onClick={() => onToggle(true)}>
-            SELF · {ourName}
+          <button
+            type="button"
+            role="tab"
+            className={self ? "on" : ""}
+            aria-selected={self}
+            data-testid="matrix-self"
+            onClick={() => onToggle(true)}
+          >
+            {shortName(ourName)}
           </button>
         </div>
-        {w && worst && (
-          <span className="cliff-pill mono" data-testid="cliff-alert">
-            <Alert size={13} /> POOL CLIFF {ROLE_LABEL[worst]} GD@15 · {cliffSummary(w.pool_cliff)}
-          </span>
-        )}
       </div>
-      <div className="stress__grid">
+
+      <div className="stress-strip" aria-label={`${teamName} pool squeeze strip`}>
         {ROLES.map((role) => (
-          <RoleCard
+          <RoleTile
             key={role}
             role={role}
             matrix={matrix}
             state={state}
-            squeeze={squeeze}
+            locks={locks}
             cliff={role === worst}
             teamName={teamName}
-            compact={compact}
           />
         ))}
       </div>
@@ -57,84 +91,72 @@ export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, 
   );
 }
 
-function RoleCard({
+function RoleTile({
   role,
   matrix,
   state,
-  squeeze,
+  locks,
   cliff,
   teamName,
-  compact,
 }: {
   role: Role;
   matrix: Matrix;
   state: SeriesState;
-  squeeze?: Squeeze;
+  locks: Map<string, number>;
   cliff: boolean;
   teamName: string;
-  compact?: boolean;
 }) {
   const cell = matrix.matrix[role];
-  const locks = lockedIn(state);
   const statuses = cell.top_champions.map((c) => ({ c, s: champStatus(state, c.champion, locks) }));
+  const total = statuses.length || 1;
   const open = statuses.filter((x) => x.s.kind === "open").length;
   const locked = statuses.filter((x) => x.s.kind === "locked").length;
   const banned = statuses.filter((x) => x.s.kind === "banned").length;
   const pc = cell.pool_cliff;
-  const live = squeeze?.roles[role];
-  const livePct = live && live.player_id === cell.player_id ? live.remaining_pool_pct : null;
+  const late = pc.g3_g5.lane_gd15;
   const lowSample = pc.low_sample || pc.g3_g5.n < 5;
+  const fillPct = Math.round((open / total) * 100);
+
+  const champSummary = statuses
+    .map(({ c, s }) => `${c.champion} (${s.kind === "locked" ? `G${s.game}` : s.kind}, n=${c.n})`)
+    .join(", ");
+  const tooltip = `${teamName} ${ROLE_LABEL[role]} · ${cell.name.trim()} (n=${cell.games})\nOpen: ${open}/${statuses.length} · Locked: ${locked} · Banned: ${banned}\nG3-5 GD@15: ${gold(late.mean)} (95% CI ${ci(late.ci95)}), cliff ${gold(pc.cliff_lane_gd15)} vs G1-2 (n=${late.n})\nPool: ${champSummary}`;
+
   return (
-    <article className={`role-card ${cliff ? "role-card--cliff" : ""}`} data-testid={`role-${role}`}>
-      <header className="role-card__head">
-        <span className="role-card__role">
-          <RoleIcon role={role} size={13} />
-          {ROLE_LABEL[role]}
-        </span>
-        <span className="role-card__open mono" title="Comfort champions still open this game">
-          <b>{open}</b>/{statuses.length} OPEN
-        </span>
-      </header>
-      <div className="role-card__player" data-testid="player-name" title={`${teamName} ${ROLE_LABEL[role]}`}>
-        <span>
-          {cell.name.trim()}
-          <span className="mono muted"> n={cell.games}</span>
-        </span>
-        {livePct != null && (
-          <span className="mono t-blue role-card__pool" title="Comfort pool still open (pool squeeze)">
-            {livePct.toFixed(0)}%
-          </span>
-        )}
-      </div>
-      <div className="heat" aria-label="Comfort pool heat strip">
-        {statuses.map(({ c, s }) => (
-          <span
-            key={c.champion}
-            className={`heat__cell heat__cell--${s.kind}${s.kind === "picked" ? `-${s.side}` : ""}`}
-            title={`${c.champion} · ${c.n} games · ${
-              s.kind === "locked" ? `locked G${s.game}` : s.kind === "picked" ? "picked this game" : s.kind
-            }`}
-          >
-            {s.kind === "locked" ? `G${s.game}` : c.champion.slice(0, 3)}
-          </span>
-        ))}
-      </div>
-      <div className="role-card__counts mono">
-        <span>Locked: {locked}</span>
-        <span>Bans: {banned}</span>
-      </div>
-      {!compact && (
-        <div className="role-card__cliff mono">
-          <span className={cliff ? "t-amber" : ""}>
-            {cliff ? "CLIFF " : "Δ "}
-            {gold(pc.cliff_lane_gd15)} GD@15
-          </span>
-          <span className="muted">
-            G3-5 {signed(pc.g3_g5.lane_gd15.mean)} · n={pc.g3_g5.lane_gd15.n}
+    <article
+      className={`role-tile ${cliff ? "role-tile--cliff" : ""}`}
+      data-testid={`role-${role}`}
+      title={tooltip}
+    >
+      <div className="role-tile__top">
+        <div className="role-tile__who">
+          <span className="role-tag">{ROLE_LABEL[role]}</span>
+          <span className="role-tile__player" data-testid="player-name">
+            {cell.name.trim()}
           </span>
         </div>
+        <span className={`role-tile__frac tabular ${cliff ? "t-amber" : ""}`}>
+          {open}/{statuses.length}
+        </span>
+      </div>
+
+      <div className="meter-track">
+        <div
+          className={`meter-fill ${cliff ? "meter-fill--amber" : ""}`}
+          style={{ width: `${fillPct}%` }}
+        />
+      </div>
+
+      {cliff ? (
+        <p className="role-tile__meta t-amber tabular" data-testid="cliff-alert">
+          Pool cliff {gold(late.mean)} GD@15 · 95% CI {ci(late.ci95)} · n={late.n}
+        </p>
+      ) : (
+        <div className="role-tile__meta-row">
+          <p className="role-tile__meta">{open} comfort picks open</p>
+          {lowSample && <span className="pill-amber">Low sample n&lt;5</span>}
+        </div>
       )}
-      {lowSample && <span className="badge badge--amber">Low Sample (n&lt;5) · Empirical Bayes</span>}
     </article>
   );
 }

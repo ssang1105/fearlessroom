@@ -1,267 +1,304 @@
 import { useState } from "react";
-import { BoardControls, RuleBannerView, type ViewProps } from "../App";
-import { champStatus, cliffSummary, current, eraLabel, lockedIn, ROLE_LABEL, signed, teamOnSide, worstCliff } from "../domain";
+import type { ViewProps } from "../App";
+import { champStatus, ci, current, eraLabel, gold, initials, lockedIn, pct, ROLE_LABEL, ROLE_LANE_NAME, signed, worstCliff } from "../domain";
 import { shortName } from "../names";
-import type { Role } from "../types";
 import { ROLES } from "../types";
-import { counterQueue } from "./CounterQueue";
-import { Crest } from "./Crest";
-import { Footer } from "./Footer";
-import { Alert, Branch, Printer, Share, Shield } from "./Icons";
-import { LockRibbon } from "./LockRibbon";
-import { MacroDrawer } from "./MacroDrawer";
-import { StressMatrix } from "./StressMatrix";
+import { Close, Printer, Share, Shield } from "./Icons";
+import { Minimap } from "./Minimap";
 
-type Tab = "stress" | "plans" | "pinch" | "macro";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "stress", label: "Stress" },
-  { id: "plans", label: "Plan A/B" },
-  { id: "pinch", label: "Pinch" },
-  { id: "macro", label: "14m Macro" },
-];
-
-/** 390px stage-side prep sheet: same live session, stacked for a phone between games. */
-export function MobilePrep({ room, self, setSelf, onReceipt, onBrief, onCopy, copied }: ViewProps) {
-  const [tab, setTab] = useState<Tab>("pinch");
-  const { snap, state, meta, scout, rec, compare, eras, actions, busy, banner } = room;
+/**
+ * 390x844 Mobile 1-Page Match Prep Brief (Stitch v4).
+ * Single clean vertical scroll: sticky opaque 56px header, 1-line roster,
+ * Hero card with finding + #1 ban above y=420, Other bans, Opponent pool by role,
+ * 14m macro card with dynamic 96px minimap, and fixed bottom thumb-zone CTA + disclaimer.
+ */
+export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
+  const [splitSheet, setSplitSheet] = useState(false);
+  const { snap, state, meta, scout, rec, eras, actions } = room;
   if (!snap || !state || !meta) return null;
+
   const g = current(state);
   const ourName = (state.team_a.id === snap.team ? state.team_a : state.team_b).name;
   const oppName = (state.team_a.id === snap.opp ? state.team_a : state.team_b).name;
   const activeEra = snap.era ?? eras[eras.length - 1]?.series_pool_stress_matrix.era_id;
   const ourEra = eras.find((e) => e.series_pool_stress_matrix.era_id === activeEra);
+  const eraText = ourEra ? eraLabel(ourEra.series_pool_stress_matrix) : "Latest";
+
   const opp = scout?.opp.series_pool_stress_matrix;
+  const oppMacro = scout?.oppMacro.macro_receipt;
   const worst = opp ? worstCliff(opp) : null;
+  const heroRole = worst ?? "TOP";
+  const heroCell = opp ? opp.matrix[heroRole] : null;
+  const heroLate = heroCell?.pool_cliff.g3_g5.lane_gd15;
+  const heroCliffDelta = heroCell?.pool_cliff.cliff_lane_gd15;
+  const hasCliff = worst != null && heroCliffDelta != null && heroCliffDelta < 0;
+
   const locks = lockedIn(state);
+  const recs = rec?.recommendations ?? [];
+  const topRec = recs[0] ?? null;
+  const otherRecs = recs.slice(1, 5);
+  const recVerb = rec?.kind === "pick" ? "Pick" : "Ban";
+  const recKindWord = rec?.kind === "pick" ? "pick" : "ban";
+  const oppTag = shortName(oppName);
+
+  const js = oppMacro?.jungle_path_1m_4m.start_side;
+  const starts = js ? js.topside + js.botside : 0;
+  const nw = oppMacro?.networth_diff_15;
+
+  // Compute common G3-5 n for role pool footnote
+  const roleNs = opp ? [...new Set(ROLES.map((r) => opp.matrix[r].pool_cliff.g3_g5.lane_gd15.n))] : [];
+  const roleNText = roleNs.length === 1 ? `n=${roleNs[0]} each` : opp ? `n=${opp.games} games` : "";
 
   return (
     <div className="mobile" data-testid="mobile-prep">
+      {/* 1. Sticky Opaque Header (56px) */}
       <header className="m-head">
-        <span className="brand__mark">
-          <Shield size={18} />
-        </span>
-        <div className="m-head__title">
-          <b>
-            {shortName(ourName)} vs {oppName} · G{g.game_number} LIVE
-          </b>
-          <span className="mono muted small">
-            Bo{state.best_of} · score {state.score[snap.team]}-{state.score[snap.opp]}
-          </span>
+        <div className="m-head__left">
+          <div className="m-head__logo" aria-hidden="true">
+            <Shield size={18} />
+          </div>
+          <button
+            type="button"
+            className="m-head__meta-btn"
+            data-testid="m-split-trigger"
+            onClick={() => setSplitSheet(true)}
+            aria-label={`Change roster split, currently ${eraText}`}
+          >
+            <span className="m-head__title">
+              {shortName(ourName)} vs {oppName} · G{g.game_number} Live
+            </span>
+            <span className="m-head__sub tabular">
+              Bo{state.best_of} · score {state.score[snap.team]}-{state.score[snap.opp]} · {eraText}
+            </span>
+          </button>
         </div>
+
         <button
-          className={`m-plan ${snap.branch === "B" ? "m-plan--b" : ""}`}
-          onClick={() => (compare.B ? actions.setBranch(snap.branch === "A" ? "B" : "A") : setTab("plans"))}
+          type="button"
+          className="m-share-btn"
+          aria-label="Share brief"
+          data-testid="m-share"
+          onClick={onCopy}
         >
-          <span className="dot" /> Plan {snap.branch}
-        </button>
-        <button className="icon-btn icon-btn--lg" aria-label="Copy snapshot URL" data-testid="m-share" onClick={onCopy}>
-          <Share />
+          <Share size={20} />
         </button>
       </header>
-      <div className="seg m-eras" role="tablist" aria-label="Roster era">
-        {[...eras].reverse().map((e) => {
-          const id = e.series_pool_stress_matrix.era_id;
-          return (
-            <button key={id} role="tab" data-testid={`m-era-${id}`} className={id === activeEra ? "on" : ""} onClick={() => actions.setEra(id)}>
-              {eraLabel(e.series_pool_stress_matrix)}
-            </button>
-          );
-        })}
-      </div>
+
+      {copied && <div className="m-toast">Brief link copied to clipboard</div>}
+
+      {/* 2. 1-line Roster */}
       <div className="m-roster" data-testid="m-roster">
-        {ourEra?.series_pool_stress_matrix.lineup.map((p) => p.name.trim()).join(" · ")}
+        {ourName}
+        {ourEra ? ` · ${ourEra.series_pool_stress_matrix.lineup.map((p) => p.name.trim()).join(" · ")}` : ""}
       </div>
-      {copied && <div className="m-toast">Snapshot URL copied</div>}
 
-      <LockRibbon state={state} roles={meta.champion_roles} onTry={actions.apply} />
-
+      {/* 3. Main Vertical Content */}
       <main className="m-body">
-        {opp && (
-          <section className="panel m-hero" data-testid="m-hero">
-            <header className="m-hero__head">
-              <span className="micro">SERIES POOL STRESS · {shortName(oppName)}</span>
-              <span className="mono muted small">{state.fearless_locked.length} locked</span>
-            </header>
-            <div className="m-hero__roles">
-              {ROLES.map((r) => {
-                const open = opp.matrix[r].top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
-                return (
-                  <div key={r} className={`m-role ${r === worst ? "m-role--cliff" : ""}`}>
-                    <span className="micro">{ROLE_LABEL[r]}</span>
-                    <b className="mono">{open}</b>
-                  </div>
-                );
-              })}
+        {/* Hero Card (ends above y=420) */}
+        {opp && heroCell && heroLate && (
+          <section className="m-hero" data-testid="m-hero">
+            <div className="m-hero__eyebrow">
+              <span>Prep brief · {oppName} scouting, {opp.games} games</span>
+              {hasCliff && <span className="pill-amber">Pool cliff</span>}
             </div>
-            {worst && (
-              <div className="m-cliff">
-                <Alert size={16} />
-                <div>
-                  <b className="mono">
-                    {shortName(oppName)} {ROLE_LABEL[worst]} Pool Cliff · lane GD@15
-                  </b>
-                  <span className="mono small t-amber" data-testid="m-cliff-text">
-                    {cliffSummary(opp.matrix[worst].pool_cliff)}
-                  </span>
+
+            <h1 className="m-hero__headline">
+              {oppName} {ROLE_LANE_NAME[heroRole]} {hasCliff ? "fades late" : "pool watch"}
+            </h1>
+
+            <div className="m-hero__stat-row">
+              <span className="m-hero__big tabular">{gold(heroLate.mean)}</span>
+              <span className="m-hero__stat-lbl">{heroCell.name.trim()} G3-5 GD@15</span>
+            </div>
+
+            <p className="m-hero__ci tabular" data-testid="m-cliff-text">
+              95% CI {ci(heroLate.ci95)} · n={heroLate.n}
+              {heroCliffDelta != null ? ` · cliff ${gold(heroCliffDelta)} vs G1-2` : ""}
+            </p>
+
+            {topRec && (
+              <div className="m-hero__action" data-testid="m-rec" data-champion={topRec.champion}>
+                <div className="m-hero__action-left">
+                  <div className="m-ini-tile" aria-hidden="true">
+                    {initials(topRec.champion)}
+                  </div>
+                  <div className="m-hero__action-copy">
+                    <span className="m-hero__action-kicker">Ranked #1 {recKindWord} for this step</span>
+                    <strong className="m-hero__action-name">
+                      {recVerb} {topRec.champion}
+                    </strong>
+                    <span className="m-hero__action-meta tabular">
+                      {topRec.evidence.player} {ROLE_LABEL[topRec.evidence.player_role]} · n={topRec.evidence.player_games_n}
+                    </span>
+                  </div>
                 </div>
+                {topRec.pinch && (
+                  <div className="m-delta">
+                    <strong className="m-delta__val tabular">-{topRec.pinch.opp_pool_loss_pp.toFixed(1)}%p</strong>
+                    <span className="m-delta__lbl">
+                      {oppTag} {ROLE_LABEL[topRec.pinch.opp_role_hit]} pool
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </section>
         )}
 
-        {banner && <RuleBannerView banner={banner} onClose={actions.dismissBanner} />}
-
-        <nav className="m-tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" data-testid={`m-tab-${t.id}`} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
-
-        {tab === "stress" && scout && (
-          <StressMatrix
-            matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
-            state={state}
-            teamName={self ? ourName : oppName}
-            squeeze={rec?.pool_squeeze[self ? snap.team : snap.opp]}
-            self={self}
-            oppName={shortName(oppName)}
-            ourName={shortName(ourName)}
-            onToggle={setSelf}
-          />
-        )}
-
-        {tab === "plans" && (
-          <section className="panel m-plans" data-testid="m-plans">
-            {!compare.B ? (
-              <>
-                <p className="muted">Fork the live board into Plan B, try a Pinch-Pick there, then compare.</p>
-                <button className="btn btn--primary btn--block" disabled={busy} onClick={actions.forkPlanB}>
-                  <Branch size={16} /> Create Plan B from this board
-                </button>
-              </>
-            ) : (
-              <table className="mono m-plan-table">
-                <thead>
-                  <tr>
-                    <th>{shortName(oppName)} pool open</th>
-                    <th>Plan A</th>
-                    <th>Plan B</th>
-                    <th>B - A</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ROLES.map((r: Role) => {
-                    const a = compare.A!.pool_squeeze[snap.opp].roles[r].remaining_pool_pct;
-                    const b = compare.B!.pool_squeeze[snap.opp].roles[r].remaining_pool_pct;
-                    return (
-                      <tr key={r}>
-                        <td>{ROLE_LABEL[r]}</td>
-                        <td>{a.toFixed(1)}%</td>
-                        <td>{b.toFixed(1)}%</td>
-                        <td className={b < a ? "t-emerald" : b > a ? "t-red" : "muted"}>{signed(b - a, 1)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-            <BoardControls room={room} />
+        {/* 4. Other bans / picks */}
+        {otherRecs.length > 0 && (
+          <section className="m-section" aria-label={`Other ${recKindWord}s`}>
+            <h2 className="m-section__title">Other {recKindWord}s</h2>
+            <div className="m-card-list">
+              {otherRecs.map((r) => {
+                const low = r.evidence.low_sample_warning || r.evidence.player_games_n < 5;
+                return (
+                  <div key={r.champion} className="m-list-row" data-testid="m-other-rec" data-champion={r.champion}>
+                    <div className="m-list-row__left">
+                      <div className="m-ini-tile" aria-hidden="true">
+                        {initials(r.champion)}
+                      </div>
+                      <div className="m-list-row__copy">
+                        <div className="m-list-row__title-wrap">
+                          <span className="m-list-row__name">{r.champion}</span>
+                          {low && <span className="pill-amber">Low sample n&lt;5</span>}
+                        </div>
+                        <span className="m-list-row__sub tabular">
+                          {r.evidence.player} {ROLE_LABEL[r.evidence.player_role]} · n={r.evidence.player_games_n}
+                        </span>
+                      </div>
+                    </div>
+                    {r.pinch && (
+                      <div className="m-delta">
+                        <strong className={`m-delta__val tabular ${low ? "t-secondary" : ""}`}>
+                          -{r.pinch.opp_pool_loss_pp.toFixed(1)}%p
+                        </strong>
+                        <span className="m-delta__lbl">
+                          {oppTag} {ROLE_LABEL[r.pinch.opp_role_hit]} pool
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </section>
         )}
 
-        {tab === "pinch" && (
-          <>
-            <section className="panel m-draft" data-testid="m-draft">
-              {(["blue", "red"] as const).map((side) => (
-                <div key={side} className="m-draft__side">
-                  <span className={`micro t-${side}`}>{shortName(teamOnSide(state, g, side).name)}</span>
-                  <div className="m-draft__chips">
-                    {g.actions
-                      .filter((a) => a.side === side)
-                      .map((a) => (
-                        <Crest key={a.step} champion={a.champion} size={24} side={side} banned={a.kind === "ban"} />
-                      ))}
-                    {state.next_slot?.side === side && <span className="m-next mono">{state.next_slot.kind.toUpperCase()}</span>}
-                  </div>
-                </div>
-              ))}
-            </section>
-            <h2 className="m-h2">
-              G{g.game_number} Priority Actions{rec ? ` · step ${rec.step}` : ""}
-            </h2>
-            {rec?.recommendations.map((r) => {
-              const p = r.pinch;
-              const acting = teamOnSide(state, g, rec.acting_side).name;
-              const tag = rec.kind === "ban" ? "DENY BAN" : p && p.asymmetric_attrition_pp > 0 ? "PINCH-PICK" : "FLEX PICK";
-              return (
-                <article key={r.champion} className="panel m-card" data-testid="m-rec">
-                  <div className="m-card__top">
-                    <Crest champion={r.champion} size={40} role={meta.champion_roles[r.champion]} side={rec.acting_side} />
-                    <div>
-                      <div className="m-card__title">
-                        <b>{r.champion}</b>
-                        <span className={`badge ${rec.kind === "ban" ? "badge--red" : tag === "PINCH-PICK" ? "badge--emerald" : "badge--blue"}`}>{tag}</span>
-                        {r.evidence.low_sample_warning && <span className="badge badge--amber">Low Sample (n&lt;5)</span>}
-                      </div>
-                      {p && (
-                        <span className="mono small">
-                          -{p.opp_pool_loss_pp.toFixed(1)}%p {shortName(oppName === acting ? ourName : oppName)} {ROLE_LABEL[p.opp_role_hit]} ·{" "}
-                          {p.our_pool_loss_pp.toFixed(1)}%p {shortName(acting)} Burn · n={r.evidence.player_games_n}
-                        </span>
-                      )}
+        {/* 5. Opponent pool by role */}
+        {opp && (
+          <section className="m-section" aria-label={`${oppName} pool by role`}>
+            <h2 className="m-section__title">{oppName} pool by role</h2>
+            <div className="m-card-list m-role-list" data-testid="m-pool-roles">
+              {ROLES.map((role) => {
+                const cell = opp.matrix[role];
+                const total = cell.top_champions.length || 1;
+                const open = cell.top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
+                const isCliff = role === worst;
+                const gd = cell.pool_cliff.g3_g5.lane_gd15.mean;
+                return (
+                  <div key={role} className={`m-role-row ${isCliff ? "m-role-row--cliff" : ""}`}>
+                    <div className="m-role-row__who">
+                      <span className={`role-tag ${isCliff ? "t-amber" : ""}`}>{ROLE_LABEL[role]}</span>
+                      <span className="m-role-row__name">{cell.name.trim()}</span>
                     </div>
-                  </div>
-                  <button className="btn btn--primary btn--block" disabled={busy} onClick={() => actions.apply(r.champion)}>
-                    {rec.kind === "ban" ? "Ban" : "Pick"} {r.champion} for {shortName(acting)}
-                  </button>
-                </article>
-              );
-            })}
-            {scout && (
-              <section className="panel m-queue">
-                <span className="micro">
-                  {shortName(oppName)} REMAINING COMFORT · DENY QUEUE
-                </span>
-                {counterQueue(scout.opp.series_pool_stress_matrix, scout.ours.series_pool_stress_matrix, state).map((q) => (
-                  <div key={q.champion} className="m-queue__row mono">
-                    <b>{q.champion}</b>
-                    <span className="muted">
-                      {q.action} · {q.player} n={q.n}
+                    <div className="m-role-row__meter">
+                      <div className="m-role-row__track">
+                        <div
+                          className={`m-role-row__fill ${isCliff ? "m-role-row__fill--amber" : ""}`}
+                          style={{ width: `${Math.round((open / total) * 100)}%` }}
+                        />
+                      </div>
+                      <span className={`m-role-row__frac tabular ${isCliff ? "t-amber" : ""}`}>
+                        {open}/{cell.top_champions.length}
+                      </span>
+                    </div>
+                    <span className={`m-role-row__gd tabular ${isCliff ? "t-amber" : (gd ?? 0) >= 0 ? "t-primary" : "t-secondary"}`}>
+                      {signed(gd)}
                     </span>
                   </div>
-                ))}
-              </section>
-            )}
-            <BoardControls room={room} />
-          </>
+                );
+              })}
+            </div>
+            <p className="m-section__caption tabular">G3-5 GD@15 · {roleNText}</p>
+          </section>
         )}
 
-        {tab === "macro" && scout && (
-          <MacroDrawer
-            teamName={self ? ourName : oppName}
-            macro={(self ? scout.oursMacro : scout.oppMacro).macro_receipt}
-            matrix={(self ? scout.ours : scout.opp).series_pool_stress_matrix}
-            queue={counterQueue(scout.opp.series_pool_stress_matrix, scout.ours.series_pool_stress_matrix, state)}
-            gameNumber={g.game_number}
-            queueKind={state.next_slot?.kind ?? null}
-            busy={busy}
-            onReceipt={onReceipt}
-            onQueue={actions.apply}
-          />
+        {/* 6. 14m macro */}
+        {oppMacro && nw && (
+          <section className="m-section" aria-label="14m macro">
+            <h2 className="m-section__title">14m macro</h2>
+            <div className="m-macro-card" data-testid="m-macro-card">
+              <div className="m-macro-card__map">
+                <Minimap macro={oppMacro} variant="compact" size={96} />
+              </div>
+              <div className="m-macro-card__copy">
+                <span className="m-macro-card__lbl">Topside start</span>
+                <span className="m-macro-card__big tabular" data-testid="m-topside-pct">
+                  {starts ? pct(js!.topside / starts) : "n/a"}
+                </span>
+                <p className="m-macro-card__meta tabular">n={starts} first clears</p>
+                <p className="m-macro-card__sub tabular">netWorth@15 {gold(nw.mean)}</p>
+                <p className="m-macro-card__sub tabular">95% CI {ci(nw.ci95)}</p>
+              </div>
+            </div>
+          </section>
         )}
-        <Footer meta={meta} />
       </main>
 
-      <div className="m-bottom">
-        <button className="btn btn--primary btn--block btn--xl" data-testid="m-open-brief" onClick={onBrief}>
-          <Printer size={18} /> 1-Page Match Prep Brief (Print / Link)
+      {/* 7. Fixed bottom thumb-zone CTA + disclaimer */}
+      <footer className="m-bottom">
+        <button
+          type="button"
+          className="btn-primary m-bottom__cta"
+          data-testid="m-open-brief"
+          onClick={() => {
+            onCopy();
+            onBrief();
+          }}
+        >
+          <Printer size={18} />
+          <span>Print or share this brief</span>
         </button>
         <p className="m-disclaimer" data-testid="m-disclaimer">
           Data: GRID · Not endorsed by Riot Games, Cloud9, or JetBrains
         </p>
-      </div>
+      </footer>
+
+      {/* Split toggle bottom sheet */}
+      {splitSheet && (
+        <div className="overlay overlay--bottom" onClick={() => setSplitSheet(false)}>
+          <div className="m-sheet" role="dialog" aria-label="Select roster split" onClick={(e) => e.stopPropagation()}>
+            <header className="m-sheet__head">
+              <h2>Select split</h2>
+              <button type="button" className="icon-btn icon-btn--lg" aria-label="Close split selector" onClick={() => setSplitSheet(false)}>
+                <Close size={18} />
+              </button>
+            </header>
+            <div className="m-sheet__opts">
+              {[...eras].reverse().map((e) => {
+                const m = e.series_pool_stress_matrix;
+                const active = m.era_id === activeEra;
+                return (
+                  <button
+                    key={m.era_id}
+                    type="button"
+                    data-testid={`m-era-${m.era_id}`}
+                    className={`m-sheet__opt ${active ? "on" : ""}`}
+                    onClick={() => {
+                      actions.setEra(m.era_id);
+                      setSplitSheet(false);
+                    }}
+                  >
+                    <span>{eraLabel(m)}</span>
+                    <span className="m-sheet__roster">{m.lineup.map((p) => p.name.trim()).join(" · ")}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

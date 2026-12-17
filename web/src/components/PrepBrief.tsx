@@ -24,41 +24,53 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
   useEffect(() => {
     api.brief(ourId, oppId, bestOf).then(setBrief, (e) => setError(String(e)));
   }, [ourId, oppId, bestOf]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const a = compare.A?.state;
   const ourName = a ? (a.team_a.id === ourId ? a.team_a : a.team_b).name : "";
   const oppName = a ? (a.team_a.id === oppId ? a.team_a : a.team_b).name : "";
 
   return (
-    <div className="overlay overlay--brief">
-      <article className="brief" data-testid="prep-brief">
+    <div className="overlay overlay--brief" onClick={onClose}>
+      <article className="brief" data-testid="prep-brief" onClick={(e) => e.stopPropagation()}>
         <div className="brief__tools no-print">
-          <button className="btn btn--primary" onClick={() => window.print()}>
+          <button type="button" className="brief__btn-primary" onClick={() => window.print()}>
             <Printer size={16} /> Print
           </button>
           <button
-            className="btn"
+            type="button"
+            className="brief__btn"
             data-testid="copy-snapshot"
             title="Draft sessions live in server memory and every request carries a replayable copy; the Snapshot URL rebuilds this exact board"
             onClick={onCopy}
           >
             <LinkIcon size={16} /> {copied ? "Snapshot URL copied" : "Copy Snapshot URL"}
           </button>
-          <button className="icon-btn" aria-label="Close brief" data-testid="close-brief" onClick={onClose}>
+          <button type="button" className="brief__close" aria-label="Close brief" data-testid="close-brief" onClick={onClose}>
             <Close />
           </button>
         </div>
+
         <header className="brief__head">
-          <span className="micro">1-PAGE MATCH PREP BRIEF · FEARLESS BO{bestOf}</span>
+          <span className="brief__kicker">1-Page Match Prep Brief · Fearless Bo{bestOf}</span>
           <h1>
             {ourName} vs {oppName}
           </h1>
           {brief && (
-            <p className="mono small">
+            <p className="tabular">
               Scouting window {brief.opponent.start.slice(0, 10)} to {brief.opponent.end.slice(0, 10)} ·{" "}
               {brief.opponent.games} {oppName} games · {brief.team.games} {ourName} games (latest roster eras)
             </p>
           )}
         </header>
+
         {error && <p className="t-red">{error}</p>}
         {!brief && !error && <div className="skeleton" style={{ height: 420 }} />}
         {brief && (
@@ -67,6 +79,7 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
               <h2>{oppName} pool stress by role</h2>
               <MatrixTable m={brief.opponent} />
             </section>
+
             <div className="brief__cols">
               <section>
                 <h2>Game 1 target bans for {ourName}</h2>
@@ -85,7 +98,7 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
                       <tr key={r.champion}>
                         <td>{r.rank}</td>
                         <td>
-                          <b>{r.champion}</b>
+                          <strong>{r.champion}</strong>
                         </td>
                         <td>
                           {r.evidence.player} {ROLE_LABEL[r.evidence.player_role]}
@@ -102,6 +115,7 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
                 <MacroList brief={brief} />
               </section>
             </div>
+
             <section>
               <h2>Live board · Plan {active} active</h2>
               <table className="brief__table">
@@ -139,6 +153,7 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
                 </tbody>
               </table>
             </section>
+
             <section>
               <h2>{ourName} self-scouting</h2>
               <MatrixTable m={brief.team} />
@@ -146,11 +161,12 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
             <footer className="brief__legal">{brief.disclaimer}</footer>
           </>
         )}
-        <p className="brief__note muted no-print" data-testid="session-note">
+
+        <p className="brief__note no-print" data-testid="session-note">
           Live drafts sit in server memory and every request carries a replayable copy for fresh server instances.
           Copy Snapshot URL keeps this exact board: opening it replays every action into a new session.
         </p>
-        <p className="brief__disclaimer mono" data-testid="brief-disclaimer">
+        <p className="brief__disclaimer tabular" data-testid="brief-disclaimer">
           {disclaimer}
         </p>
       </article>
@@ -187,7 +203,7 @@ function MatrixTable({ m }: { m: StressMatrix }) {
               <td>{gold(pc.cliff_lane_gd15)}</td>
               <td>
                 {ci(pc.g3_g5.lane_gd15.ci95)}
-                {(pc.low_sample || pc.g3_g5.n < 5) && " · Low Sample (n<5)"}
+                {(pc.low_sample || pc.g3_g5.n < 5) && " · Low sample n<5"}
               </td>
             </tr>
           );
@@ -223,7 +239,7 @@ function MacroList({ brief }: { brief: Brief }) {
         {gold(m.networth_diff_15.mean)} · 95% CI {ci(m.networth_diff_15.ci95)} · n={m.networth_diff_15.n}
       </dd>
       <dt>Evidence</dt>
-      <dd className="mono">{m.evidence.series_ids.slice(-4).map((id) => `GRID #${id}`).join(", ")}</dd>
+      <dd className="font-id">{m.evidence.series_ids.slice(-4).map((id) => `GRID #${id}`).join(", ")}</dd>
     </dl>
   );
 }

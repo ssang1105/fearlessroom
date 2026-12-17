@@ -1,33 +1,46 @@
-/* Stitch v3 design contract (ui-spec.md section 3, stitch/DESIGN.md). */
+/* Stitch v4 design contract (Option B: Board Stage). */
 :root {
-  --bg-canvas: #0B111A;
-  --bg-panel: #121A26;
-  --bg-card: #192334;
-  --bg-hover: #212E42;
-  --border-hairline: #243247;
+  /* Surfaces: 3 steps only */
+  --bg-canvas: #0E1116;
+  --bg-surface: #161A21;
+  --bg-raised: #1E232C;
+  --border-hairline: #272D37;
 
-  --ink-primary: #F1F5F9;
-  --ink-secondary: #94A3B8;
-  --ink-muted: #64748B;
-  --ink-on-blue: #06131E;
+  /* Ink */
+  --ink-primary: #F2F4F6;
+  --ink-secondary: #A1A8B3;
+  --ink-muted: #6B7280;
 
+  /* Semantic only */
   --blue-side: #00A8E8;
-  --blue-tint: #0C293B;
+  --blue-tint: #0B2433;
   --red-side: #E5484D;
-  --red-tint: #33171D;
+  --red-tint: #2A1417;
   --cliff-amber: #F59E0B;
-  --cliff-tint: #2D210E;
+  --cliff-tint: #2A1F0C;
   --pinch-emerald: #10B981;
-  --pinch-tint: #0D2922;
-  --locked-slate: #334155;
-  --locked-game-gold: #D99B26;
+  --pinch-tint: #0C241D;
+  --locked-gold: #D99B26;
 
-  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Plus Jakarta Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, ui-monospace, monospace;
+  /* Action (separated from side colors) */
+  --action-bg: #F2F4F6;
+  --action-ink: #0E1116;
 
-  --radius-chip: 4px;
-  --radius-card: 8px;
-  --radius-panel: 12px;
-  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.35);
+  /* Typography */
+  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-id: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fs-hero: 38px;
+  --fs-headline: 20px;
+  --fs-body: 14px;
+  --fs-caption: 12px;
+
+  /* Geometry */
+  --radius-chip: 8px;
+  --radius-card: 12px;
+  --gap-group: 24px;
+  --gap-inside: 12px;
+  --touch-desktop: 44px;
+  --touch-mobile: 52px;
 }

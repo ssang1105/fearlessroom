@@ -4,12 +4,12 @@ import type { Meta } from "../types";
 export function disclaimerLine(meta: Meta): string {
   const m = meta.manifest;
   return (
-    `Match data powered by GRID (${m.valid_series} valid pro series / ${m.total_valid_games.toLocaleString("en-US")} games ` +
-    `from ${m.total_series_scanned} series) · Not endorsed by Riot Games, Cloud9, or JetBrains`
+    `Match data powered by GRID (${m.valid_series} valid pro series / ${m.total_valid_games.toLocaleString("en-US")} games) ` +
+    `· Not endorsed by Riot Games, Cloud9, or JetBrains`
   );
 }
 
-/** Desktop: 28px bar docked to the bottom of the viewport; the full legal notice opens above it. */
+/** Desktop: 32px bar docked to the bottom of the viewport; the full legal notice opens above it. */
 export function Footer({ meta, docked = false }: { meta: Meta; docked?: boolean }) {
   return (
     <footer className={`footer ${docked ? "footer--docked" : ""}`} data-testid="footer">

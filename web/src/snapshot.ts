@@ -1,6 +1,6 @@
 import type { BranchName } from "./types";
 
-export type View = "warroom" | "branch" | "bench";
+export type View = "warroom" | "branch" | "macro" | "bench";
 
 /** Everything needed to rebuild a session: the real seed series plus every action taken per branch. */
 export interface Snapshot {

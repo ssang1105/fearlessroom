@@ -2,6 +2,14 @@ import type { EraSummary, GameState, Role, SeriesState, Side, StressMatrix } fro
 
 export const ROLE_LABEL: Record<Role, string> = { TOP: "TOP", JNG: "JGL", MID: "MID", BOT: "BOT", SUP: "SUP" };
 
+export const ROLE_LANE_NAME: Record<Role, string> = {
+  TOP: "top lane",
+  JNG: "jungle",
+  MID: "mid lane",
+  BOT: "bot lane",
+  SUP: "support",
+};
+
 // ---------------------------------------------------------------- numbers
 
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -22,6 +30,16 @@ export function initials(champion: string): string {
   const w = words[0] ?? "?";
   const cap = w.slice(1).search(/[A-Z]/);
   return (w[0] + (cap >= 0 ? w[cap + 1] : w[1] ?? "")).toUpperCase();
+}
+
+export function ratioPhrase(part: number, total: number): string {
+  if (total <= 0) return "0 of 0 games";
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const d = gcd(part, total);
+  const num = part / d;
+  const den = total / d;
+  if (den <= 5) return `${num} of ${den} games`;
+  return `${part} of ${total} games`;
 }
 
 // ---------------------------------------------------------------- roster eras
@@ -68,6 +86,14 @@ export function lockedIn(s: SeriesState): Map<string, number> {
 export function teamOnSide(s: SeriesState, g: GameState, side: Side) {
   const id = side === "blue" ? g.blue_team : g.red_team;
   return s.team_a.id === id ? s.team_a : s.team_b;
+}
+
+export function draftPhaseLabel(step: number, actionsCount: number): string {
+  if (actionsCount >= 20) return "Draft complete";
+  if (step <= 6) return "Ban Phase 1";
+  if (step <= 12) return "Pick Phase 1";
+  if (step <= 16) return "Ban Phase 2";
+  return "Pick Phase 2";
 }
 
 export type ChampStatus =

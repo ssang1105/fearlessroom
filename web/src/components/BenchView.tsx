@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { AcceptanceRow, Bench } from "../types";
-import { Check, Gauge } from "./Icons";
+import { Check } from "./Icons";
 
 type Slots = Record<string, Record<string, number>>;
 
@@ -12,11 +12,12 @@ const SYSTEMS: { key: string; label: string; tone: string }[] = [
   { key: "fearlessroom_engine", label: "FearlessRoom engine", tone: "eng" },
 ];
 
-/** Renders bench/results.json verbatim: every number carries a data-bench path the UI verifier checks 1:1. */
+/** Renders bench/results.json verbatim: every number carries a data-bench path verified 1:1. */
 export function BenchView() {
   const [bench, setBench] = useState<(Bench & { walk_forward_all_g3_plus: { slots: Slots } }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let live = true;
     setError(null);
@@ -28,43 +29,58 @@ export function BenchView() {
       live = false;
     };
   }, [attempt]);
-  if (error)
+
+  if (error) {
     return (
-      <section className="panel bench-error" role="alert" data-testid="bench-error">
-        <b>Bench results could not be loaded</b>
-        <span className="mono muted small">{error}</span>
-        <span className="muted small">Run make bench to rebuild bench/results.json, then retry.</span>
-        <button className="btn btn--sm" onClick={() => setAttempt((n) => n + 1)}>
+      <section className="v4-card bench-error" role="alert" data-testid="bench-error">
+        <strong>Bench results could not be loaded</strong>
+        <span className="card-meta">{error}</span>
+        <span className="card-meta">Run make bench to rebuild bench/results.json, then retry.</span>
+        <button type="button" className="btn-secondary" onClick={() => setAttempt((n) => n + 1)}>
           Retry
         </button>
       </section>
     );
+  }
+
   if (!bench) return <div className="skeleton bench-skel" />;
+
   const h = bench.headline;
   const slots = bench.walk_forward_all_g3_plus.slots;
   const accept = Object.entries(bench.acceptance).filter((e): e is [string, AcceptanceRow] => typeof e[1] === "object");
+
   const V = ({ path, value }: { path: string; value: unknown }) => (
-    <b className="mono" data-bench={path}>
+    <strong className="tabular" data-bench={path}>
       {String(value)}
-    </b>
+    </strong>
   );
+
   return (
     <div className="bench" data-testid="bench-view">
-      <header className="bench__head">
-        <Gauge size={20} className="t-blue" />
-        <h1>Bench Proof · walk-forward backtest on {bench.corpus.total_valid_games} real pro games</h1>
-        <span className={`tag ${bench.acceptance.all_passed ? "tag--emerald" : "tag--red"}`} data-bench="acceptance.all_passed">
-          {String(bench.acceptance.all_passed)}
-        </span>
-        <span className="muted mono small">Source: bench/results.json, rebuilt by make bench</span>
-      </header>
+      <div className="headline-row">
+        <div className="headline-row__copy">
+          <h1 className="screen-headline">
+            Walk-forward backtest beats baselines across {bench.corpus.total_valid_games.toLocaleString("en-US")} pro games
+          </h1>
+          <span className="headline-sub tabular">
+            Source: bench/results.json · all acceptance gates:{" "}
+            <strong className={bench.acceptance.all_passed ? "t-emerald" : "t-red"} data-bench="acceptance.all_passed">
+              {String(bench.acceptance.all_passed)}
+            </strong>
+          </span>
+        </div>
+      </div>
 
       <div className="bench__grid">
-        <section className="panel bench-card">
-          <span className="micro muted">TOP-5 RECALL · GAMES 3-5 · {h.walk_forward_g3_plus_games} GAMES</span>
+        <section className="v4-card bench-card">
+          <div className="bench-card__head">
+            <h2 className="card-title">Top-5 recall in Games 3-5</h2>
+            <span className="card-meta tabular">{h.walk_forward_g3_plus_games} games</span>
+          </div>
+
           {(["top5_pick_recall_g3_plus", "top5_ban_recall_g3_plus"] as const).map((metric) => (
             <div key={metric} className="bars">
-              <span className="micro">{metric.includes("pick") ? "PICKS" : "BANS"}</span>
+              <span className="bars__group">{metric.includes("pick") ? "Picks" : "Bans"}</span>
               {SYSTEMS.map((s) => {
                 const v = slots[s.key]?.[metric];
                 if (v == null) return null;
@@ -85,30 +101,31 @@ export function BenchView() {
               })}
             </div>
           ))}
-          <p className="muted small">
-            Baselines B0 and B1 ignore Fearless locks; the ablation row adds that filter so the gap above it is
-            what the engine adds beyond legality.
+          <p className="card-meta">
+            Baselines B0 and B1 ignore Fearless locks; the ablation row adds that filter so the gap above it is what the engine adds beyond legality.
           </p>
         </section>
 
-        <section className="panel bench-card bench-kpis">
+        <section className="v4-card bench-card bench-kpis">
           <div className="kpi">
-            <span className="micro muted">G3+ PICK GAIN VS B0</span>
-            <span className="kpi__v t-emerald">
+            <span className="card-meta">G3+ pick gain vs B0</span>
+            <span className="kpi__v t-emerald tabular">
               +<V path="headline.g3_plus_recall5_gain_pp_vs_b0" value={h.g3_plus_recall5_gain_pp_vs_b0} />
               <small>pp</small>
             </span>
           </div>
           <div className="kpi">
-            <span className="micro muted">G3+ PICK GAIN VS B1</span>
-            <span className="kpi__v t-emerald">
+            <span className="card-meta">G3+ pick gain vs B1</span>
+            <span className="kpi__v t-emerald tabular">
               +<V path="headline.g3_plus_recall5_gain_pp_vs_b1" value={h.g3_plus_recall5_gain_pp_vs_b1} />
               <small>pp</small>
             </span>
           </div>
           <div className="kpi">
-            <span className="micro muted">2026 HOLDOUT · <V path="headline.holdout_2026_g3_plus_games" value={h.holdout_2026_g3_plus_games} /> G3+ GAMES</span>
-            <span className="kpi__v">
+            <span className="card-meta tabular">
+              2026 holdout · <V path="headline.holdout_2026_g3_plus_games" value={h.holdout_2026_g3_plus_games} /> G3+ games
+            </span>
+            <span className="kpi__v tabular">
               +<V path="headline.holdout_2026_g3_plus_recall5_gain_pp_vs_b0" value={h.holdout_2026_g3_plus_recall5_gain_pp_vs_b0} />
               <small>pp vs B0 · </small>+
               <V path="headline.holdout_2026_g3_plus_recall5_gain_pp_vs_b1" value={h.holdout_2026_g3_plus_recall5_gain_pp_vs_b1} />
@@ -116,27 +133,27 @@ export function BenchView() {
             </span>
           </div>
           <div className="kpi">
-            <span className="micro muted">CALIBRATION · BRIER (LOWER IS BETTER)</span>
-            <span className="kpi__v">
+            <span className="card-meta">Calibration Brier (lower is better)</span>
+            <span className="kpi__v tabular">
               <V path="headline.win_prob_brier.fearlessroom_engine" value={h.win_prob_brier.fearlessroom_engine} />
               <small> engine · </small>
               <V path="headline.win_prob_brier.b2_side_baseline" value={h.win_prob_brier.b2_side_baseline} />
-              <small> side only · </small>
+              <small> side · </small>
               <V path="headline.win_prob_brier.baseline_single_game_team" value={h.win_prob_brier.baseline_single_game_team} />
-              <small> team form</small>
+              <small> form</small>
             </span>
           </div>
           <div className="kpi">
-            <span className="micro muted">EXPECTED CALIBRATION ERROR</span>
-            <span className="kpi__v">
+            <span className="card-meta">Expected calibration error</span>
+            <span className="kpi__v tabular">
               <V path="headline.win_prob_ece" value={h.win_prob_ece} />
             </span>
           </div>
         </section>
 
-        <section className="panel bench-card bench-accept">
-          <span className="micro muted">ACCEPTANCE GATES</span>
-          <table className="mono accept">
+        <section className="v4-card bench-card bench-accept">
+          <h2 className="card-title">Acceptance gates</h2>
+          <table className="accept tabular">
             <tbody>
               {accept.map(([k, row]) => (
                 <tr key={k}>
@@ -144,10 +161,10 @@ export function BenchView() {
                   <td>
                     <V path={`acceptance.${k}.value`} value={row.value} />
                   </td>
-                  <td className="muted">{row.threshold}</td>
+                  <td className="t-muted">{row.threshold}</td>
                   <td>
-                    <span className={`badge ${row.passed ? "badge--emerald" : "badge--red"}`}>
-                      {row.passed && <Check size={11} />} {row.passed ? "PASS" : "FAIL"}
+                    <span className={`accept__status ${row.passed ? "t-emerald" : "t-red"}`}>
+                      {row.passed && <Check size={12} />} {row.passed ? "Pass" : "Fail"}
                     </span>
                   </td>
                 </tr>
@@ -156,9 +173,9 @@ export function BenchView() {
           </table>
         </section>
 
-        <section className="panel bench-card bench-corpus">
-          <span className="micro muted">CORPUS (GRID, OFFICIAL HACKATHON FEED)</span>
-          <dl className="mono">
+        <section className="v4-card bench-card bench-corpus">
+          <h2 className="card-title">GRID corpus</h2>
+          <dl className="tabular">
             <dt>Series scanned</dt>
             <dd><V path="corpus.total_series_scanned" value={bench.corpus.total_series_scanned} /></dd>
             <dt>Valid series</dt>
