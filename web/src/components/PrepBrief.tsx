@@ -133,17 +133,47 @@ export function PrepBrief({ ourId, oppId, bestOf, compare, active, copied, discl
                 <tbody>
                   {(["A", "B"] as const).map((n) => {
                     const plan = compare[n];
-                    if (!plan) return null;
-                    const g = current(plan.state);
-                    const sq = plan.pool_squeeze[oppId];
+                    if (plan) {
+                      const g = current(plan.state);
+                      const sq = (plan.next_game_pool_squeeze ?? plan.pool_squeeze)[oppId];
+                      const carried =
+                        plan.locks_carried ??
+                        plan.state.fearless_locked.length + g.actions.filter((x) => x.kind === "pick").length;
+                      return (
+                        <tr key={n} data-testid={`brief-plan-${n}`}>
+                          <td>Plan {n}</td>
+                          <td>G{g.game_number}</td>
+                          <td>{g.actions.filter((x) => x.kind === "pick" && x.side === "blue").map((x) => x.champion).join(", ") || "none"}</td>
+                          <td>{g.actions.filter((x) => x.kind === "pick" && x.side === "red").map((x) => x.champion).join(", ") || "none"}</td>
+                          <td>{g.actions.filter((x) => x.kind === "ban").map((x) => x.champion).join(", ") || "none"}</td>
+                          <td>{carried}</td>
+                          <td>
+                            {ROLE_LABEL[sq.tightest_role]} {sq.tightest_remaining_pct.toFixed(1)}% open
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const pv = n === "B" ? compare.A?.pinch_preview : undefined;
+                    const planA = compare.A;
+                    if (!pv || !planA) return null;
+                    const g = current(planA.state);
+                    const sq = pv.next_game_pool_squeeze[oppId];
+                    const bluePicks = [
+                      ...g.actions.filter((x) => x.kind === "pick" && x.side === "blue").map((x) => x.champion),
+                      ...(pv.side === "blue" ? [pv.champion] : []),
+                    ];
+                    const redPicks = [
+                      ...g.actions.filter((x) => x.kind === "pick" && x.side === "red").map((x) => x.champion),
+                      ...(pv.side === "red" ? [pv.champion] : []),
+                    ];
                     return (
                       <tr key={n} data-testid={`brief-plan-${n}`}>
-                        <td>Plan {n}</td>
+                        <td>Plan {n} ({pv.label})</td>
                         <td>G{g.game_number}</td>
-                        <td>{g.actions.filter((x) => x.kind === "pick" && x.side === "blue").map((x) => x.champion).join(", ") || "none"}</td>
-                        <td>{g.actions.filter((x) => x.kind === "pick" && x.side === "red").map((x) => x.champion).join(", ") || "none"}</td>
+                        <td>{bluePicks.join(", ") || "none"}</td>
+                        <td>{redPicks.join(", ") || "none"}</td>
                         <td>{g.actions.filter((x) => x.kind === "ban").map((x) => x.champion).join(", ") || "none"}</td>
-                        <td>{plan.state.fearless_locked.length}</td>
+                        <td>{pv.locks_carried}</td>
                         <td>
                           {ROLE_LABEL[sq.tightest_role]} {sq.tightest_remaining_pct.toFixed(1)}% open
                         </td>

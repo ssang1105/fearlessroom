@@ -274,13 +274,98 @@ class DraftEngine:
             "low_sample_warning": player_n < LOW_SAMPLE_N,
         }
 
-    def squeeze(self, state: SeriesState, team_id: str, lineups: Lineups | None = None) -> dict:
+    def squeeze(
+        self,
+        state: SeriesState,
+        team_id: str,
+        lineups: Lineups | None = None,
+        *,
+        carry_over_only: bool = False,
+    ) -> dict:
         lineups = lineups or {}
         players = lineups.get(team_id) or self.latest_lineup(team_id)
-        report = squeeze_report(self.history, players, set(state.unavailable()))
+        unavail = (
+            set(state.locked()) | set(state.current.picks()) if carry_over_only else set(state.unavailable())
+        )
+        report = squeeze_report(self.history, players, unavail)
         for r in report["roles"].values():
             r["name"] = self.player_names.get(r["player_id"], r["player_id"])
         return report
+
+    def pinch_pick_preview(
+        self,
+        state: SeriesState,
+        our_team_id: str,
+        lineups: Lineups | None = None,
+        candidate_pool: int = 15,
+    ) -> dict | None:
+        """Top data-driven Pinch-Pick for `our_team_id` in the current game, evaluated on next-game Fearless locks."""
+        g = state.current
+        if state.finished or g.complete:
+            return None
+        lineups = lineups or {}
+        h = self.history
+        our_side = g.team_side(our_team_id)
+        opp_side = "red" if our_side == "blue" else "blue"
+        opp_team_id = g.red_team if our_side == "blue" else g.blue_team
+        our_players = lineups.get(our_team_id) or self.latest_lineup(our_team_id)
+        opp_players = lineups.get(opp_team_id) or self.latest_lineup(opp_team_id)
+        slot = Slot(
+            kind="pick",
+            our_team=our_team_id,
+            opp_team=opp_team_id,
+            our_players=our_players,
+            opp_players=opp_players,
+            our_picks=tuple(g.picks(our_side)),
+            opp_picks=tuple(g.picks(opp_side)),
+            used=frozenset(g.picks()) | frozenset(g.bans()),
+            locked=state.locked(),
+            game_number=g.game_number,
+        )
+        mask = available(h, slot, fearless_aware=True)
+        if not mask.any():
+            return None
+        X = slot_features(h, slot, mask)
+        s = scores(self.pick_w, X)
+        s = np.where(mask, s, -np.inf)
+        top_n = min(candidate_pool, int(mask.sum()))
+        order = np.argsort(-s)[:top_n]
+        names = [h.champions[i] for i in order]
+        carry_locks = set(state.locked()) | set(g.picks())
+        games_left = max(1, state.best_of - g.game_number)
+        pinch_map = pinch_scores(h, names, our_players, opp_players, carry_locks, games_left)
+        best = max(
+            names,
+            key=lambda ch: (
+                pinch_map[ch]["pinch_score"],
+                pinch_map[ch]["opp_pool_loss_pp"],
+                float(s[h.idx[ch]]),
+            ),
+        )
+        pick_num = len(g.picks(our_side)) + 1
+        label = f"{'BP' if our_side == 'blue' else 'RP'}{pick_num}"
+        step = (7 if our_side == g.first_pick_side else 8) if pick_num == 1 else len(g.actions) + 1
+
+        def _report(tid: str, unavail: set[str]) -> dict:
+            players = lineups.get(tid) or self.latest_lineup(tid)
+            rep = squeeze_report(h, players, unavail)
+            for r in rep["roles"].values():
+                r["name"] = self.player_names.get(r["player_id"], r["player_id"])
+            return rep
+
+        next_locks = carry_locks | {best}
+        cur_unavail = set(state.unavailable()) | {best}
+        return {
+            "champion": best,
+            "side": our_side,
+            "label": label,
+            "step": step,
+            "team_id": our_team_id,
+            "pinch": pinch_map[best],
+            "locks_carried": len(next_locks),
+            "pool_squeeze": {t: _report(t, cur_unavail) for t in (state.team_a, state.team_b)},
+            "next_game_pool_squeeze": {t: _report(t, next_locks) for t in (state.team_a, state.team_b)},
+        }
 
 
 def replay_latency(engine: DraftEngine, games: list[GameRec], team_id: str, last_n_games: int = 25) -> dict:

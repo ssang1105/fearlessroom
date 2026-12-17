@@ -52,6 +52,38 @@ def test_draft_session_actions_branches_and_compare(client):
     board = client.get(f"/api/draft/compare?session_id={sid}").json()
     assert len(board["A"]["state"]["games"][0]["actions"]) == 1
     assert len(board["B"]["state"]["games"][0]["actions"]) == 0
+    # Bans in the current game do not carry over into the next game under Fearless rules.
+    assert board["A"]["locks_carried"] == 0
+    assert board["B"]["locks_carried"] == 0
+    assert board["A"]["next_game_pool_squeeze"] == board["B"]["next_game_pool_squeeze"]
+
+
+def test_compare_pinch_preview_uses_real_pick_and_carry_over_locks(home_client):
+    preset = home_client.get("/api/preset/default").json()
+    seed = preset["seed"]
+    out = home_client.post(
+        "/api/draft/session",
+        json={
+            "team_a": "t1",
+            "team_b": preset["opponent"]["id"],
+            "best_of": preset["best_of"],
+            "seed_series_id": seed["series_id"],
+            "seed_games": seed["games_played"],
+        },
+    ).json()
+    sid = out["session_id"]
+    board = home_client.get(f"/api/draft/compare?session_id={sid}").json()
+    assert board["A"]["locks_carried"] == 20
+    preview = board["A"]["pinch_preview"]
+    assert preview["locks_carried"] == 21
+    assert preview["label"] in ("BP1", "RP1")
+    assert preview["champion"] not in out["state"]["fearless_locked"]
+    opp_id = preset["opponent"]["id"]
+    base_pcts = [
+        v["remaining_pool_pct"] for v in board["A"]["next_game_pool_squeeze"][opp_id]["roles"].values()
+    ]
+    next_pcts = [v["remaining_pool_pct"] for v in preview["next_game_pool_squeeze"][opp_id]["roles"].values()]
+    assert sum(next_pcts) < sum(base_pcts)
 
 
 def test_brief_and_bench(client):

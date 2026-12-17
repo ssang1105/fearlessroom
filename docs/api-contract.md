@@ -96,7 +96,7 @@ Map coordinates are Summoner's Rift game units (blue base bottom-left, red base 
 | `POST /api/draft/action` | `{session_id, session_snapshot?, branch?, champion}` or `{..., undo: true}` or `{..., finish_game_winner, next_blue_team?, next_first_pick_side?}` | `{session_id, branch, state, session_snapshot}` |
 | `POST /api/draft/branch` | `{session_id, session_snapshot?, from_branch: "A", new_branch: "B"}` | `{session_id, branch, state, session_snapshot}` |
 | `POST /api/draft/recommend` | `{session_id, session_snapshot?, branch?, top_k?: 5}` | recommendation (below) plus `pool_squeeze` for both teams |
-| `POST /api/draft/compare` | `{session_id, session_snapshot?}` | `{<branch>: {state, pool_squeeze}}` for the Plan A / Plan B board |
+| `POST /api/draft/compare` | `{session_id, session_snapshot?}` | `{<branch>: {state, pool_squeeze, next_game_pool_squeeze, locks_carried, pinch_preview?}}` for the Plan A / Plan B board |
 | `GET /api/draft/compare?session_id=` | | same board, from this process's memory only |
 
 Stateless fallback: `session_snapshot` is `{v: 1, team_a, team_b, best_of, branches: {<branch>: [{blue, first_pick_side, champions[], winner_side}]}}`. Send the latest one back with every draft call. When the process does not hold `session_id` (a cold serverless instance, a restart) or holds an older copy, it replays the snapshot through the state machine, so every rule still applies (`422 fearless_locked` included) and a snapshot that breaks a rule is `422 bad_snapshot`. Without a snapshot an unknown `session_id` stays `404`.

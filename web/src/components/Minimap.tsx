@@ -122,11 +122,16 @@ export function Minimap({ macro, variant = "rail", size }: Props) {
     return { nGames: 0, pts: [] };
   };
 
+  const grubLabelX = grubX;
+  const grubLabelY = isLarge ? grubY + 4 : grubY - pitR - 4;
+  const drakeLabelX = drakeX + pitR + (isLarge ? 8 : 4);
+  const drakeLabelY = drakeY + (isLarge ? 4 : 3.5);
+
   const placedLabels: { lx: number; ly: number }[] = [
     { lx: grubX, ly: grubY },
-    { lx: grubX, ly: isLarge ? grubY + 4 : grubY - 12 },
+    { lx: grubLabelX, ly: grubLabelY },
     { lx: drakeX, ly: drakeY },
-    { lx: drakeX, ly: isLarge ? drakeY + 4 : drakeY + 18 },
+    { lx: drakeLabelX + (isLarge ? 16 : 12), ly: drakeLabelY },
   ];
   const minGap = isLarge ? 40 : 28;
 
@@ -259,35 +264,9 @@ export function Minimap({ macro, variant = "rail", size }: Props) {
         />
       )}
 
-      {/* Grubs & Drake pits */}
+      {/* Grubs & Drake pit circles */}
       <circle cx={grubX} cy={grubY} r={pitR} fill="#1E232C" stroke={isLarge ? "#272D37" : "#A1A8B3"} strokeWidth="1.4" />
-      {!isCompact && (
-        <text
-          x={grubX}
-          y={isLarge ? grubY + 4 : grubY - 12}
-          fill="#A1A8B3"
-          fontFamily="Inter, sans-serif"
-          fontSize={isLarge ? 11 : 9.5}
-          fontWeight="600"
-          textAnchor="middle"
-        >
-          Grubs
-        </text>
-      )}
       <circle cx={drakeX} cy={drakeY} r={pitR} fill="#1E232C" stroke={isLarge ? "#272D37" : "#A1A8B3"} strokeWidth="1.4" />
-      {!isCompact && (
-        <text
-          x={drakeX}
-          y={isLarge ? drakeY + 4 : drakeY + 18}
-          fill="#A1A8B3"
-          fontFamily="Inter, sans-serif"
-          fontSize={isLarge ? 11 : 9.5}
-          fontWeight="600"
-          textAnchor="middle"
-        >
-          Drake
-        </text>
-      )}
 
       {/* Secondary start cluster (faded, thinner, drawn behind dominant paths) */}
       {(["blue", "red"] as const).map((side) => {
@@ -379,6 +358,42 @@ export function Minimap({ macro, variant = "rail", size }: Props) {
           </g>
         );
       })}
+
+      {/* Pit labels drawn above paths with dark halo and clear Drake offset */}
+      {!isCompact && (
+        <g className="minimap__pit-labels">
+          <text
+            x={grubLabelX}
+            y={grubLabelY}
+            fill="#A1A8B3"
+            stroke="#0E1116"
+            strokeWidth={isLarge ? 3.5 : 2.5}
+            strokeLinejoin="round"
+            fontFamily="Inter, sans-serif"
+            fontSize={isLarge ? 11 : 9.5}
+            fontWeight="600"
+            textAnchor="middle"
+            style={{ paintOrder: "stroke" }}
+          >
+            Grubs
+          </text>
+          <text
+            x={drakeLabelX}
+            y={drakeLabelY}
+            fill="#A1A8B3"
+            stroke="#0E1116"
+            strokeWidth={isLarge ? 3.5 : 2.5}
+            strokeLinejoin="round"
+            fontFamily="Inter, sans-serif"
+            fontSize={isLarge ? 11 : 9.5}
+            fontWeight="600"
+            textAnchor="start"
+            style={{ paintOrder: "stroke" }}
+          >
+            Drake
+          </text>
+        </g>
+      )}
     </svg>
   );
 }

@@ -18,36 +18,37 @@ export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, 
   const worst = worstCliff(matrix);
   const locks = lockedIn(state);
 
-  // Determine tightest role dynamically from live pool squeeze (fallback to cliff role or lowest open count)
+  // Fallback focus role when a team has no negative G3-5 pool cliff
   const tightestRole: Role =
     squeeze?.tightest_role ??
-    worst ??
     [...ROLES].sort((a, b) => {
       const oa = matrix.matrix[a].top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
       const ob = matrix.matrix[b].top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
       return oa - ob;
     })[0];
 
-  const tightCell = matrix.matrix[tightestRole];
-  const tightOpen = tightCell.top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
-  const tightTotal = tightCell.top_champions.length;
-  const cliffRole = worst ?? tightestRole;
-  const cliffCell = matrix.matrix[cliffRole];
-  const cliffDelta = cliffCell.pool_cliff.cliff_lane_gd15;
-  const cliffN = cliffCell.pool_cliff.g3_g5.lane_gd15.n;
+  // Headline and amber highlight always point to the same role: worst cliff lane first, tightest pool otherwise.
+  const focusRole: Role = worst ?? tightestRole;
+  const focusCell = matrix.matrix[focusRole];
+  const focusOpen = focusCell.top_champions.filter((c) => champStatus(state, c.champion, locks).kind === "open").length;
+  const focusTotal = focusCell.top_champions.length;
+  const cliffDelta = focusCell.pool_cliff.cliff_lane_gd15;
+  const cliffN = focusCell.pool_cliff.g3_g5.lane_gd15.n;
+  const hasCliff = worst !== null && cliffDelta != null && cliffDelta < 0;
 
-  const cliffPrefix = cliffRole !== tightestRole ? `${ROLE_LABEL[cliffRole]} pool cliff` : "pool cliff";
-  const subline =
-    cliffDelta != null && cliffDelta < 0
-      ? `${tightOpen} of ${tightTotal} comfort picks open · ${cliffPrefix} ${gold(cliffDelta)} GD@15 vs G1-2 · n=${cliffN}`
-      : `${tightOpen} of ${tightTotal} comfort picks open · ${matrix.games} games scouted`;
+  const headline = hasCliff
+    ? `${teamName} ${ROLE_LANE_NAME[focusRole]} fades late: ${gold(cliffDelta)} cliff vs G1-2`
+    : `${teamName} ${ROLE_LANE_NAME[focusRole]} has the tightest pool`;
+  const subline = hasCliff
+    ? `${focusOpen} of ${focusTotal} comfort picks open · n=${cliffN}`
+    : `${focusOpen} of ${focusTotal} comfort picks open · ${matrix.games} games scouted`;
 
   return (
-    <section className="stress-wrap" data-testid="stress-matrix">
+    <section className="stress-wrap" data-testid="stress-matrix" data-focus-role={focusRole}>
       <div className="headline-row">
         <div className="headline-row__copy">
           <h1 className="screen-headline" data-testid="warroom-headline">
-            {teamName} {ROLE_LANE_NAME[tightestRole]} has the tightest pool
+            {headline}
           </h1>
           <span className="headline-sub tabular">{subline}</span>
         </div>
@@ -83,7 +84,8 @@ export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, 
             matrix={matrix}
             state={state}
             locks={locks}
-            cliff={role === worst}
+            highlighted={role === focusRole}
+            isCliff={hasCliff && role === focusRole}
             teamName={teamName}
           />
         ))}
@@ -97,14 +99,16 @@ function RoleTile({
   matrix,
   state,
   locks,
-  cliff,
+  highlighted,
+  isCliff,
   teamName,
 }: {
   role: Role;
   matrix: Matrix;
   state: SeriesState;
   locks: Map<string, number>;
-  cliff: boolean;
+  highlighted: boolean;
+  isCliff: boolean;
   teamName: string;
 }) {
   const cell = matrix.matrix[role];
@@ -125,8 +129,9 @@ function RoleTile({
 
   return (
     <article
-      className={`role-tile ${cliff ? "role-tile--cliff" : ""}`}
+      className={`role-tile ${highlighted ? "role-tile--cliff" : ""}`}
       data-testid={`role-${role}`}
+      data-highlighted={highlighted ? "true" : undefined}
       title={tooltip}
     >
       <div className="role-tile__top">
@@ -136,22 +141,27 @@ function RoleTile({
             {cell.name.trim()}
           </span>
         </div>
-        <span className={`role-tile__frac tabular ${cliff ? "t-amber" : ""}`}>
+        <span className={`role-tile__frac tabular ${highlighted ? "t-amber" : ""}`}>
           {open}/{statuses.length}
         </span>
       </div>
 
       <div className="meter-track">
         <div
-          className={`meter-fill ${cliff ? "meter-fill--amber" : ""}`}
+          className={`meter-fill ${highlighted ? "meter-fill--amber" : ""}`}
           style={{ width: `${fillPct}%` }}
         />
       </div>
 
-      {cliff ? (
+      {isCliff ? (
         <p className="role-tile__meta t-amber tabular" data-testid="cliff-alert">
           G3-5 GD@15 {gold(late.mean)} · 95% CI {ci(late.ci95)} · n={late.n}
         </p>
+      ) : highlighted ? (
+        <div className="role-tile__meta-row">
+          <p className="role-tile__meta t-amber">{open} comfort picks open · tightest pool</p>
+          {lowSample && <span className="pill-amber">Low sample n&lt;5</span>}
+        </div>
       ) : (
         <div className="role-tile__meta-row">
           <p className="role-tile__meta">{open} comfort picks open</p>

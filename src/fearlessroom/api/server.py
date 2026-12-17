@@ -507,13 +507,22 @@ def create_app(
 
     def board(ws: Workspace) -> dict:
         eng = engine()
-        return {
-            name: {
+        out = {}
+        for name, state in ws.branches.items():
+            entry: dict = {
                 "state": state_view(state),
                 "pool_squeeze": {t: eng.squeeze(state, t) for t in (state.team_a, state.team_b)},
+                "next_game_pool_squeeze": {
+                    t: eng.squeeze(state, t, carry_over_only=True) for t in (state.team_a, state.team_b)
+                },
+                "locks_carried": len(state.locked()) + len(state.current.picks()),
             }
-            for name, state in ws.branches.items()
-        }
+            if name == "A" and "B" not in ws.branches and not state.finished and not state.current.complete:
+                preview = eng.pinch_pick_preview(state, state.team_a)
+                if preview is not None:
+                    entry["pinch_preview"] = preview
+            out[name] = entry
+        return out
 
     @app.get("/api/bench")
     def bench() -> dict:

@@ -288,12 +288,29 @@ check("opponent matrix player names = API", oppNames.join() === oppApiNames.join
 
 const cliffText = await desk.textContent("[data-testid=cliff-alert]");
 const cells = Object.entries(oppScout.series_pool_stress_matrix.matrix).filter(([, c]) => c.pool_cliff.cliff_lane_gd15 < 0);
-const worst = cells.sort((a, b) => a[1].pool_cliff.cliff_lane_gd15 - b[1].pool_cliff.cliff_lane_gd15)[0][1];
+const [worstRole, worst] = cells.sort((a, b) => a[1].pool_cliff.cliff_lane_gd15 - b[1].pool_cliff.cliff_lane_gd15)[0];
 const late = worst.pool_cliff.g3_g5.lane_gd15;
+const warroomHeadline = (await desk.textContent("[data-testid=warroom-headline]")).trim();
+const warroomSub = (await desk.textContent("[data-testid=stress-matrix] .headline-sub")).trim();
+const focusRole = await desk.getAttribute("[data-testid=stress-matrix]", "data-focus-role");
+const highlightedRoles = await desk.$$eval("[data-testid=stress-matrix] [data-highlighted=true]", (els) =>
+  els.map((e) => e.getAttribute("data-testid")),
+);
 check(
   "P1-1: TOP card labels G3-5 GD@15 (not Pool cliff) with API mean, 95% CI, n",
   cliffText.includes("G3-5 GD@15") && !cliffText.includes("Pool cliff") && cliffText.includes(`${signed(late.mean)}g`) && cliffText.includes(`n=${late.n}`),
   cliffText.trim(),
+);
+check(
+  "War Room headline aligns with amber highlighted cliff card (no duplicate cliff text)",
+  focusRole === worstRole &&
+    highlightedRoles.length === 1 &&
+    highlightedRoles[0] === `role-${worstRole}` &&
+    warroomHeadline.includes("top lane fades late") &&
+    warroomHeadline.includes(`${signed(worst.pool_cliff.cliff_lane_gd15)}g cliff vs G1-2`) &&
+    !warroomSub.includes("cliff vs G1-2") &&
+    warroomSub.includes(`n=${late.n}`),
+  `${warroomHeadline} | ${warroomSub} | highlighted=${highlightedRoles.join(",")}`,
 );
 
 const oppMacro = (await api(`/api/teams/${oppId}/macro?era=${oppScout.series_pool_stress_matrix.era_id}`)).macro_receipt;
@@ -391,18 +408,40 @@ const macroReceipts = await texts(desk, "[data-testid=macro-view] [data-testid=r
 check("Macro proof receipts are real GRID series ids", macroReceipts.length > 0 && macroReceipts.every((t) => /^GRID #\d+$/.test(t)), macroReceipts.join(", "));
 await desk.screenshot({ path: `${SHOTS}/desktop-1440-macro.png` });
 
-// P1-4: Initial Plan A vs B pre-populated check on a fresh desktop page
+// P1-4: Initial Plan A vs B pre-populated check on a fresh desktop page (True Pinch-Pick: 20 vs 21 G4 locks)
 const planPage = await page({ width: 1440, height: 900 });
 await planPage.goto(BASE + "/");
 await ready(planPage);
 await planPage.click("[data-testid=view-branch]");
 await planPage.waitForSelector("[data-testid=plan-diff-bars]", { timeout: 15000 });
-const branchHeadline = await planPage.textContent("[data-testid=branch-headline]");
+const planSid = await sessionOf(planPage);
+const initBoard = await draftApi("/api/draft/compare", { session_id: planSid });
+const pv = initBoard.A.pinch_preview;
+const branchHeadline = (await planPage.textContent("[data-testid=branch-headline]")).trim();
+const planALocks = Number((await planPage.textContent("[data-testid=plan-A-locks]")).trim());
+const planBLocks = Number((await planPage.textContent("[data-testid=plan-B-locks]")).trim());
+const planBTag = (await planPage.textContent("[data-testid=plan-B-tag]")).trim();
+const planBRedPicks = (await planPage.textContent(`[data-testid=plan-B-picks-${pv.side}]`)).trim();
+let initParity = true;
+for (const r of ["TOP", "JNG", "MID", "BOT", "SUP"]) {
+  const sa = (await planPage.textContent(`[data-testid=plan-A-opp-${r}]`)).trim();
+  const sb = (await planPage.textContent(`[data-testid=plan-B-opp-${r}]`)).trim();
+  if (sa !== `${initBoard.A.next_game_pool_squeeze[oppId].roles[r].remaining_pool_pct.toFixed(1)}%`) initParity = false;
+  if (sb !== `${pv.next_game_pool_squeeze[oppId].roles[r].remaining_pool_pct.toFixed(1)}%`) initParity = false;
+}
 const planMetrics = await domMetrics(planPage, "1440 Initial Plan A vs B");
 check(
-  "P1-4: Initial Plan A vs B auto-populates Plan B with #1 Pinch-Pick, conclusion headline, 1 primary CTA",
-  planMetrics.primaryCtas === 1 && !branchHeadline.startsWith("Fork Plan B") && (await planPage.$$("[data-testid=plan-B]")).length === 1,
-  `${branchHeadline.trim()} | primaryCtas=${planMetrics.primaryCtas}`,
+  "P1-4: Initial Plan A vs B preloads real Pinch-Pick (21 vs 20 G4 locks, pick tag, engine G4 squeeze, 1 primary CTA)",
+  planMetrics.primaryCtas === 1 &&
+    planALocks === 20 &&
+    planBLocks === 21 &&
+    planBTag === `${pv.label} Pick: ${pv.champion}` &&
+    !planBTag.includes("RB1") &&
+    planBRedPicks.includes(pv.champion) &&
+    !planBRedPicks.includes("No picks yet") &&
+    branchHeadline.startsWith(`Pinch-Pick ${pv.champion}`) &&
+    initParity,
+  `${branchHeadline} | tag=${planBTag} | locks=${planALocks}->${planBLocks} | primaryCtas=${planMetrics.primaryCtas}`,
 );
 await planPage.close();
 
@@ -517,9 +556,10 @@ let parity = true;
 for (const plan of ["A", "B"])
   for (const r of ["TOP", "JNG", "MID", "BOT", "SUP"]) {
     const shown = await desk.textContent(`[data-testid=plan-${plan}-opp-${r}]`);
-    if (shown !== `${board[plan].pool_squeeze[oppId].roles[r].remaining_pool_pct.toFixed(1)}%`) parity = false;
+    const sq = board[plan].next_game_pool_squeeze ?? board[plan].pool_squeeze;
+    if (shown !== `${sq[oppId].roles[r].remaining_pool_pct.toFixed(1)}%`) parity = false;
   }
-check("Plan A vs Plan B pool numbers = POST /api/draft/compare", parity);
+check("Plan A vs Plan B pool numbers = POST /api/draft/compare (G4 carry-over)", parity);
 await geometry(desk, "1440 Plan A vs Plan B", ["[data-testid=plan-A]", "[data-testid=plan-B]", "[data-testid=plan-diff]"]);
 await noForbiddenUi(desk, "1440 Plan A vs Plan B");
 await disclaimerBar(desk, "1440 Plan A vs Plan B");

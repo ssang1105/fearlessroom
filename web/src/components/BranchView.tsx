@@ -1,6 +1,6 @@
 import { current, initials, ROLE_LABEL, ROLE_LANE_NAME, signed } from "../domain";
 import { shortName } from "../names";
-import type { BranchName, Compare, MacroReceipt, Role, SeriesState, Squeeze, StressMatrix } from "../types";
+import type { BranchName, Compare, CompareBranch, DraftAction, MacroReceipt, Role, Squeeze, StressMatrix } from "../types";
 import { ROLES } from "../types";
 import { ArrowLeft, Branch, LinkIcon, Printer } from "./Icons";
 
@@ -22,42 +22,82 @@ interface Props {
 }
 
 const avg = (s: Squeeze) => ROLES.reduce((t, r) => t + s.roles[r].remaining_pool_pct, 0) / ROLES.length;
+const carrySqueeze = (plan: CompareBranch) => plan.next_game_pool_squeeze ?? plan.pool_squeeze;
+const carriedLocks = (plan: CompareBranch) =>
+  plan.locks_carried ??
+  plan.state.fearless_locked.length + current(plan.state).actions.filter((x) => x.kind === "pick").length;
+
+/** Build a simulated Plan B branch from the backend's true Pinch-Pick preview when Plan B is not forked yet. */
+function previewBranch(a: CompareBranch): CompareBranch | undefined {
+  const pv = a.pinch_preview;
+  if (!pv) return undefined;
+  const games = a.state.games.map((gm, idx) =>
+    idx === a.state.games.length - 1
+      ? {
+          ...gm,
+          actions: [
+            ...gm.actions,
+            {
+              step: pv.step,
+              label: pv.label,
+              kind: "pick" as const,
+              side: pv.side,
+              champion: pv.champion,
+            },
+          ],
+        }
+      : gm,
+  );
+  return {
+    state: { ...a.state, games },
+    pool_squeeze: pv.pool_squeeze,
+    next_game_pool_squeeze: pv.next_game_pool_squeeze,
+    locks_carried: pv.locks_carried,
+  };
+}
+
+function actionTag(action: DraftAction): string {
+  if (action.kind === "pick") return `${action.label} Pick: ${action.champion}`;
+  return `Step ${action.step} ${action.label}: ${action.champion}`;
+}
 
 /** Plan A vs Plan B: side-by-side comparison of remaining comfort pools for the rest of the series. */
 export function BranchView(p: Props) {
   const a = p.compare.A;
-  const b = p.compare.B;
   if (!a) return null;
+  const b = p.compare.B ?? previewBranch(a);
+  const sqA = carrySqueeze(a);
+  const sqB = b ? carrySqueeze(b) : undefined;
   const g = current(a.state);
   const oppName = (a.state.team_a.id === p.oppId ? a.state.team_a : a.state.team_b).name;
   const ourName = (a.state.team_a.id === p.ourId ? a.state.team_a : a.state.team_b).name;
-  const gain = b
-    ? avg(a.pool_squeeze[p.oppId]) - avg(b.pool_squeeze[p.oppId]) - (avg(a.pool_squeeze[p.ourId]) - avg(b.pool_squeeze[p.ourId]))
+  const gain = sqB
+    ? avg(sqA[p.oppId]) - avg(sqB[p.oppId]) - (avg(sqA[p.ourId]) - avg(sqB[p.ourId]))
     : 0;
   const recommended: BranchName | null = !b || Math.abs(gain) < 0.05 ? null : gain > 0 ? "B" : "A";
 
-  // Measured conclusion headline based on real Plan A vs Plan B role pool deltas
-  let headline = `${oppName} tightest open pool sits at ${a.pool_squeeze[p.oppId].tightest_remaining_pct.toFixed(1)}% (${ROLE_LABEL[a.pool_squeeze[p.oppId].tightest_role]})`;
-  if (b) {
+  // Measured conclusion headline based on real Plan A vs Plan B Fearless carry-over role pool deltas
+  let headline = `${oppName} tightest open pool sits at ${sqA[p.oppId].tightest_remaining_pct.toFixed(1)}% (${ROLE_LABEL[sqA[p.oppId].tightest_role]})`;
+  if (b && sqB) {
     const bg = current(b.state);
-    const divergeIdx = bg.actions.findIndex((x, i) => g.actions[i]?.champion !== x.champion);
+    const divergeIdx = bg.actions.findIndex((x, i) => g.actions[i]?.champion !== x.champion || g.actions[i]?.kind !== x.kind);
     const divergeAction = divergeIdx >= 0 ? bg.actions[divergeIdx] : null;
     const roleDeltas = ROLES.map((r) => ({
       role: r,
-      player: b.pool_squeeze[p.oppId].roles[r].name.trim(),
-      bPct: b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct,
-      delta: b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct - a.pool_squeeze[p.oppId].roles[r].remaining_pool_pct,
+      player: sqB[p.oppId].roles[r].name.trim(),
+      bPct: sqB[p.oppId].roles[r].remaining_pool_pct,
+      delta: sqB[p.oppId].roles[r].remaining_pool_pct - sqA[p.oppId].roles[r].remaining_pool_pct,
     })).sort((x, y) => x.delta - y.delta);
     const sharpest = roleDeltas[0];
 
-    if (divergeAction && sharpest && sharpest.delta < -0.05) {
+    if (divergeAction && divergeAction.kind === "pick" && sharpest && sharpest.delta < -0.05) {
       headline = `Pinch-Pick ${divergeAction.champion} on ${sharpest.player} leaves ${oppName} ${ROLE_LANE_NAME[sharpest.role]} at ${sharpest.bPct.toFixed(1)}% (${signed(sharpest.delta, 1)}%p)`;
     } else if (recommended === "B") {
       headline = `Plan B squeezes ${oppName} harder by ${Math.abs(gain).toFixed(1)}%p net`;
     } else if (recommended === "A") {
       headline = `Plan A keeps a stronger pool edge by ${Math.abs(gain).toFixed(1)}%p net`;
     } else {
-      headline = `Plan A and Plan B leave ${oppName} at ${avg(a.pool_squeeze[p.oppId]).toFixed(1)}% open pool`;
+      headline = `Plan A and Plan B leave ${oppName} at ${avg(sqA[p.oppId]).toFixed(1)}% open pool for G${g.game_number + 1}`;
     }
   }
 
@@ -108,7 +148,7 @@ export function BranchView(p: Props) {
       </div>
 
       <div className="branch-bottom">
-        {b ? (
+        {b && sqB ? (
           <section className="v4-card diff" data-testid="plan-diff">
             <header className="diff__head">
               <h2 className="card-title">
@@ -119,10 +159,10 @@ export function BranchView(p: Props) {
 
             <div className="diff__bars" data-testid="plan-diff-bars">
               {ROLES.map((r) => {
-                const pa = a.pool_squeeze[p.oppId].roles[r].remaining_pool_pct;
-                const pb = b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct;
+                const pa = sqA[p.oppId].roles[r].remaining_pool_pct;
+                const pb = sqB[p.oppId].roles[r].remaining_pool_pct;
                 const d = pb - pa;
-                const player = a.pool_squeeze[p.oppId].roles[r].name.trim();
+                const player = sqA[p.oppId].roles[r].name.trim();
                 return (
                   <div key={r} className="diff-bar-row tabular">
                     <span className="role-tag">{ROLE_LABEL[r]}</span>
@@ -151,17 +191,17 @@ export function BranchView(p: Props) {
 
             <div className="diff__summary tabular">
               <span>
-                {oppName} avg: <strong>{avg(a.pool_squeeze[p.oppId]).toFixed(1)}%</strong> -&gt;{" "}
-                <strong>{avg(b.pool_squeeze[p.oppId]).toFixed(1)}%</strong>{" "}
-                <span className={avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]) < 0 ? "t-emerald" : "t-muted"}>
-                  ({signed(avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]), 1)}%p)
+                {oppName} avg: <strong>{avg(sqA[p.oppId]).toFixed(1)}%</strong> -&gt;{" "}
+                <strong>{avg(sqB[p.oppId]).toFixed(1)}%</strong>{" "}
+                <span className={avg(sqB[p.oppId]) - avg(sqA[p.oppId]) < 0 ? "t-emerald" : "t-muted"}>
+                  ({signed(avg(sqB[p.oppId]) - avg(sqA[p.oppId]), 1)}%p)
                 </span>
               </span>
               <span>
-                {ourName} avg: <strong>{avg(a.pool_squeeze[p.ourId]).toFixed(1)}%</strong> -&gt;{" "}
-                <strong>{avg(b.pool_squeeze[p.ourId]).toFixed(1)}%</strong>{" "}
+                {ourName} avg: <strong>{avg(sqA[p.ourId]).toFixed(1)}%</strong> -&gt;{" "}
+                <strong>{avg(sqB[p.ourId]).toFixed(1)}%</strong>{" "}
                 <span className="t-muted">
-                  ({signed(avg(b.pool_squeeze[p.ourId]) - avg(a.pool_squeeze[p.ourId]), 1)}%p)
+                  ({signed(avg(sqB[p.ourId]) - avg(sqA[p.ourId]), 1)}%p)
                 </span>
               </span>
             </div>
@@ -211,20 +251,22 @@ function PlanColumn({
   onBranch,
 }: Props & {
   name: BranchName;
-  plan: { state: SeriesState; pool_squeeze: Record<string, Squeeze> };
-  other?: { state: SeriesState; pool_squeeze: Record<string, Squeeze> };
+  plan: CompareBranch;
+  other?: CompareBranch;
   recommended: BranchName | null;
 }) {
   const g = current(plan.state);
   const og = other ? current(other.state) : null;
-  const diverge = g.actions.findIndex((x, i) => og?.actions[i]?.champion !== x.champion);
+  const diverge = g.actions.findIndex((x, i) => og?.actions[i]?.champion !== x.champion || og?.actions[i]?.kind !== x.kind);
   const key = diverge >= 0 ? g.actions[diverge] : null;
-  const opp = plan.pool_squeeze[oppId];
-  const ours = plan.pool_squeeze[ourId];
-  const carried = plan.state.fearless_locked.length + g.actions.filter((x) => x.kind === "pick").length;
+  const sq = carrySqueeze(plan);
+  const opp = sq[oppId];
+  const ours = sq[ourId];
+  const carried = carriedLocks(plan);
   const isRec = recommended === name;
   const oppName = (plan.state.team_a.id === oppId ? plan.state.team_a : plan.state.team_b).name;
   const ourName = (plan.state.team_a.id === ourId ? plan.state.team_a : plan.state.team_b).name;
+  const nextGameLabel = `G${g.game_number + 1}`;
 
   return (
     <section className={`v4-card plan ${isRec ? "plan--rec" : ""}`} data-testid={`plan-${name}`}>
@@ -233,8 +275,8 @@ function PlanColumn({
           <h2 className="card-title">Plan {name}</h2>
           {isRec && <span className="plan__badge t-emerald">Pinch gain</span>}
           {key && (
-            <span className="plan__key tabular">
-              Step {key.step} {key.label}: {key.champion}
+            <span className="plan__key tabular" data-testid={`plan-${name}-tag`}>
+              {actionTag(key)}
             </span>
           )}
         </div>
@@ -257,11 +299,11 @@ function PlanColumn({
                 <span className="plan__team-name">{sideTeamName}</span>
                 <span className={`side-badge side-badge--${side}`}>{side === "blue" ? "Blue" : "Red"}</span>
               </span>
-              <div className="plan__chips">
+              <div className="plan__chips" data-testid={`plan-${name}-picks-${side}`}>
                 {g.actions
                   .filter((x) => x.side === side && x.kind === "pick")
                   .map((x) => (
-                    <span key={x.step} className="mini-pick">
+                    <span key={`${x.step}-${x.champion}`} className="mini-pick">
                       <span className={`mini-pick__ini t-${side}`}>{initials(x.champion)}</span>
                       <span>{x.champion}</span>
                     </span>
@@ -284,7 +326,7 @@ function PlanColumn({
 
       <div className="stress-out">
         <header className="stress-out__head">
-          <span className="card-meta">{oppName} pool still open</span>
+          <span className="card-meta">{oppName} {nextGameLabel} pool still open</span>
           <span className={`card-meta tabular ${opp.tightest_remaining_pct < 50 ? "t-amber" : ""}`}>
             Tightest {ROLE_LABEL[opp.tightest_role]} {opp.tightest_remaining_pct.toFixed(0)}%
           </span>
@@ -309,7 +351,10 @@ function PlanColumn({
           {ourName} pool open: <strong>{avg(ours).toFixed(1)}%</strong> avg
         </span>
         <span>
-          Locks carried into G{g.game_number + 1}: <strong className="t-amber">{carried}</strong>
+          Locks carried into {nextGameLabel}:{" "}
+          <strong className="t-amber" data-testid={`plan-${name}-locks`}>
+            {carried}
+          </strong>
         </span>
       </div>
     </section>

@@ -239,7 +239,27 @@ export interface RecommendResponse {
   pool_squeeze: Record<string, Squeeze>;
 }
 
-export type Compare = Partial<Record<BranchName, { state: SeriesState; pool_squeeze: Record<string, Squeeze> }>>;
+export interface PinchPreview {
+  champion: string;
+  side: Side;
+  label: string;
+  step: number;
+  team_id: string;
+  pinch: NonNullable<Recommendation["pinch"]>;
+  locks_carried: number;
+  pool_squeeze: Record<string, Squeeze>;
+  next_game_pool_squeeze: Record<string, Squeeze>;
+}
+
+export interface CompareBranch {
+  state: SeriesState;
+  pool_squeeze: Record<string, Squeeze>;
+  next_game_pool_squeeze?: Record<string, Squeeze>;
+  locks_carried?: number;
+  pinch_preview?: PinchPreview;
+}
+
+export type Compare = Partial<Record<BranchName, CompareBranch>>;
 
 export interface SeriesReceipt {
   series_id: string;
