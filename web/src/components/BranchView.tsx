@@ -1,5 +1,5 @@
-import { current, initials, ROLE_LABEL, signed } from "../domain";
-import { shortName, teamTag } from "../names";
+import { current, initials, ROLE_LABEL, ROLE_LANE_NAME, signed } from "../domain";
+import { shortName } from "../names";
 import type { BranchName, Compare, MacroReceipt, Role, SeriesState, Squeeze, StressMatrix } from "../types";
 import { ROLES } from "../types";
 import { ArrowLeft, Branch, LinkIcon, Printer } from "./Icons";
@@ -36,35 +36,54 @@ export function BranchView(p: Props) {
     : 0;
   const recommended: BranchName | null = !b || Math.abs(gain) < 0.05 ? null : gain > 0 ? "B" : "A";
 
-  const headline = !b
-    ? `Fork Plan B to test a Pinch-Pick line against ${oppName}`
-    : recommended === "B"
-      ? `Plan B squeezes ${oppName} harder by ${Math.abs(gain).toFixed(1)}%p net`
-      : recommended === "A"
-        ? `Plan A keeps a stronger pool edge by ${Math.abs(gain).toFixed(1)}%p net`
-        : `Plan A and Plan B leave equal pool pressure on ${oppName}`;
+  // Measured conclusion headline based on real Plan A vs Plan B role pool deltas
+  let headline = `${oppName} tightest open pool sits at ${a.pool_squeeze[p.oppId].tightest_remaining_pct.toFixed(1)}% (${ROLE_LABEL[a.pool_squeeze[p.oppId].tightest_role]})`;
+  if (b) {
+    const bg = current(b.state);
+    const divergeIdx = bg.actions.findIndex((x, i) => g.actions[i]?.champion !== x.champion);
+    const divergeAction = divergeIdx >= 0 ? bg.actions[divergeIdx] : null;
+    const roleDeltas = ROLES.map((r) => ({
+      role: r,
+      player: b.pool_squeeze[p.oppId].roles[r].name.trim(),
+      bPct: b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct,
+      delta: b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct - a.pool_squeeze[p.oppId].roles[r].remaining_pool_pct,
+    })).sort((x, y) => x.delta - y.delta);
+    const sharpest = roleDeltas[0];
+
+    if (divergeAction && sharpest && sharpest.delta < -0.05) {
+      headline = `Pinch-Pick ${divergeAction.champion} on ${sharpest.player} leaves ${oppName} ${ROLE_LANE_NAME[sharpest.role]} at ${sharpest.bPct.toFixed(1)}% (${signed(sharpest.delta, 1)}%p)`;
+    } else if (recommended === "B") {
+      headline = `Plan B squeezes ${oppName} harder by ${Math.abs(gain).toFixed(1)}%p net`;
+    } else if (recommended === "A") {
+      headline = `Plan A keeps a stronger pool edge by ${Math.abs(gain).toFixed(1)}%p net`;
+    } else {
+      headline = `Plan A and Plan B leave ${oppName} at ${avg(a.pool_squeeze[p.oppId]).toFixed(1)}% open pool`;
+    }
+  }
 
   return (
     <div className="branch-view" data-testid="branch-view">
       <div className="headline-row">
         <div className="headline-row__copy">
-          <h1 className="screen-headline">{headline}</h1>
+          <h1 className="screen-headline" data-testid="branch-headline">
+            {headline}
+          </h1>
           <span className="headline-sub tabular">
             {ourName} vs {oppName} · Bo{a.state.best_of} G{g.game_number}-G{a.state.best_of} · {a.state.fearless_locked.length} champions locked
           </span>
         </div>
         <div className="branch-bar__actions">
-          <button type="button" className="btn-ghost" onClick={p.onBack}>
-            <ArrowLeft size={15} />
-            <span>Back to War Room</span>
-          </button>
           <button type="button" className="btn-ghost" data-testid="copy-snapshot-branch" onClick={p.onCopy}>
             <LinkIcon size={15} />
             <span>Copy Snapshot URL</span>
           </button>
-          <button type="button" className="btn-primary" onClick={p.onBrief}>
+          <button type="button" className="btn-ghost" data-testid="branch-print-brief" onClick={p.onBrief}>
             <Printer size={15} />
             <span>Print 1-Page Prep Brief</span>
+          </button>
+          <button type="button" className="btn-primary" data-testid="compare-warroom-cta" onClick={p.onBack}>
+            <ArrowLeft size={15} />
+            <span>Compare in War Room</span>
           </button>
         </div>
       </div>
@@ -92,51 +111,60 @@ export function BranchView(p: Props) {
         {b ? (
           <section className="v4-card diff" data-testid="plan-diff">
             <header className="diff__head">
-              <h2 className="card-title">{shortName(oppName)} comfort pool impact · G{g.game_number}-&gt;G{g.game_number + 1}</h2>
+              <h2 className="card-title">
+                {oppName} comfort pool impact · G{g.game_number}-&gt;G{g.game_number + 1}
+              </h2>
               <span className="card-meta">Emerald shows extra squeeze gained by Plan B</span>
             </header>
-            <table className="diff__table tabular">
-              <thead>
-                <tr>
-                  <th>Plan</th>
-                  {ROLES.map((r) => (
-                    <th key={r}>{ROLE_LABEL[r]}</th>
-                  ))}
-                  <th>{shortName(oppName)} avg</th>
-                  <th>{shortName(ourName)} avg</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(["A", "B"] as const).map((n) => {
-                  const sq = p.compare[n]!.pool_squeeze;
-                  return (
-                    <tr key={n}>
-                      <td>Plan {n}</td>
-                      {ROLES.map((r) => (
-                        <td key={r}>{sq[p.oppId].roles[r].remaining_pool_pct.toFixed(1)}%</td>
-                      ))}
-                      <td>{avg(sq[p.oppId]).toFixed(1)}%</td>
-                      <td>{avg(sq[p.ourId]).toFixed(1)}%</td>
-                    </tr>
-                  );
-                })}
-                <tr className="diff__delta">
-                  <td>B - A</td>
-                  {ROLES.map((r) => {
-                    const d = b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct - a.pool_squeeze[p.oppId].roles[r].remaining_pool_pct;
-                    return (
-                      <td key={r} className={d < 0 ? "t-emerald" : d > 0 ? "t-red" : "t-muted"}>
-                        {signed(d, 1)}%p
-                      </td>
-                    );
-                  })}
-                  <td className={avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]) < 0 ? "t-emerald" : ""}>
-                    {signed(avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]), 1)}%p
-                  </td>
-                  <td>{signed(avg(b.pool_squeeze[p.ourId]) - avg(a.pool_squeeze[p.ourId]), 1)}%p</td>
-                </tr>
-              </tbody>
-            </table>
+
+            <div className="diff__bars" data-testid="plan-diff-bars">
+              {ROLES.map((r) => {
+                const pa = a.pool_squeeze[p.oppId].roles[r].remaining_pool_pct;
+                const pb = b.pool_squeeze[p.oppId].roles[r].remaining_pool_pct;
+                const d = pb - pa;
+                const player = a.pool_squeeze[p.oppId].roles[r].name.trim();
+                return (
+                  <div key={r} className="diff-bar-row tabular">
+                    <span className="role-tag">{ROLE_LABEL[r]}</span>
+                    <span className="diff-bar-row__player">{player}</span>
+                    <div className="diff-bar-row__tracks">
+                      <div className="diff-bar-row__track" title={`Plan A: ${pa.toFixed(1)}%`}>
+                        <span className="diff-bar-row__fill-a" style={{ width: `${Math.max(2, pa)}%` }} />
+                      </div>
+                      <div className="diff-bar-row__track" title={`Plan B: ${pb.toFixed(1)}%`}>
+                        <span
+                          className={`diff-bar-row__fill-b ${d < -0.05 ? "is-gain" : ""}`}
+                          style={{ width: `${Math.max(2, pb)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <span className="diff-bar-row__vals">
+                      {pa.toFixed(1)}% -&gt; <strong>{pb.toFixed(1)}%</strong>
+                    </span>
+                    <span className={`diff-bar-row__delta ${d < -0.05 ? "t-emerald" : d > 0.05 ? "t-red" : "t-muted"}`}>
+                      {signed(d, 1)}%p
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="diff__summary tabular">
+              <span>
+                {oppName} avg: <strong>{avg(a.pool_squeeze[p.oppId]).toFixed(1)}%</strong> -&gt;{" "}
+                <strong>{avg(b.pool_squeeze[p.oppId]).toFixed(1)}%</strong>{" "}
+                <span className={avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]) < 0 ? "t-emerald" : "t-muted"}>
+                  ({signed(avg(b.pool_squeeze[p.oppId]) - avg(a.pool_squeeze[p.oppId]), 1)}%p)
+                </span>
+              </span>
+              <span>
+                {ourName} avg: <strong>{avg(a.pool_squeeze[p.ourId]).toFixed(1)}%</strong> -&gt;{" "}
+                <strong>{avg(b.pool_squeeze[p.ourId]).toFixed(1)}%</strong>{" "}
+                <span className="t-muted">
+                  ({signed(avg(b.pool_squeeze[p.ourId]) - avg(a.pool_squeeze[p.ourId]), 1)}%p)
+                </span>
+              </span>
+            </div>
           </section>
         ) : (
           <section className="v4-card diff diff--empty">
@@ -221,38 +249,42 @@ function PlanColumn({
       </header>
 
       <div className="plan__draft">
-        {(["blue", "red"] as const).map((side) => (
-          <div key={side} className="plan__side">
-            <span className={`plan__side-lbl t-${side}`}>
-              {teamTag((side === "blue" ? g.blue_team : g.red_team) === ourId ? ourName : oppName)} · {side === "blue" ? "Blue" : "Red"}
-            </span>
-            <div className="plan__chips">
-              {g.actions
-                .filter((x) => x.side === side && x.kind === "pick")
-                .map((x) => (
-                  <span key={x.step} className="mini-pick">
-                    <span className={`mini-pick__ini t-${side}`}>{initials(x.champion)}</span>
-                    <span>{x.champion}</span>
-                  </span>
-                ))}
-              {!g.actions.some((x) => x.side === side && x.kind === "pick") && (
-                <span className="card-meta">No picks yet</span>
-              )}
+        {(["blue", "red"] as const).map((side) => {
+          const sideTeamName = (side === "blue" ? g.blue_team : g.red_team) === ourId ? ourName : oppName;
+          return (
+            <div key={side} className="plan__side">
+              <span className="plan__side-lbl">
+                <span className="plan__team-name">{sideTeamName}</span>
+                <span className={`side-badge side-badge--${side}`}>{side === "blue" ? "Blue" : "Red"}</span>
+              </span>
+              <div className="plan__chips">
+                {g.actions
+                  .filter((x) => x.side === side && x.kind === "pick")
+                  .map((x) => (
+                    <span key={x.step} className="mini-pick">
+                      <span className={`mini-pick__ini t-${side}`}>{initials(x.champion)}</span>
+                      <span>{x.champion}</span>
+                    </span>
+                  ))}
+                {!g.actions.some((x) => x.side === side && x.kind === "pick") && (
+                  <span className="card-meta">No picks yet</span>
+                )}
+              </div>
+              <span className="plan__bans">
+                Bans:{" "}
+                {g.actions
+                  .filter((x) => x.side === side && x.kind === "ban")
+                  .map((x) => x.champion)
+                  .join(", ") || "none"}
+              </span>
             </div>
-            <span className="plan__bans">
-              Bans:{" "}
-              {g.actions
-                .filter((x) => x.side === side && x.kind === "ban")
-                .map((x) => x.champion)
-                .join(", ") || "none"}
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="stress-out">
         <header className="stress-out__head">
-          <span className="card-meta">{shortName(oppName)} pool still open</span>
+          <span className="card-meta">{oppName} pool still open</span>
           <span className={`card-meta tabular ${opp.tightest_remaining_pct < 50 ? "t-amber" : ""}`}>
             Tightest {ROLE_LABEL[opp.tightest_role]} {opp.tightest_remaining_pct.toFixed(0)}%
           </span>
@@ -274,7 +306,7 @@ function PlanColumn({
 
       <div className="plan__foot tabular">
         <span>
-          Our pool open: <strong>{avg(ours).toFixed(1)}%</strong> avg
+          {ourName} pool open: <strong>{avg(ours).toFixed(1)}%</strong> avg
         </span>
         <span>
           Locks carried into G{g.game_number + 1}: <strong className="t-amber">{carried}</strong>

@@ -112,13 +112,18 @@ class DraftEngine:
         state = self.new_series(
             a, b, max(first.best_of, 1), first.blue.team_id, first.first_pick_side or "blue"
         )
-        for prev, nxt in zip(series[:games_played], series[1 : games_played + 1], strict=True):
+        for idx, (prev, nxt) in enumerate(
+            zip(series[:games_played], series[1 : games_played + 1], strict=True)
+        ):
             for _seq, _kind, side, champ in prev.draft:
                 state = state.apply(champ)
                 if state.current.actions[-1].side != side:
                     raise DraftError("irregular_draft", f"game {prev.game_id} deviates from tournament order")
             winner = prev.blue.team_id if prev.blue.won else prev.red.team_id
-            state = state.finish_game(winner, nxt.blue.team_id, nxt.first_pick_side or "blue")
+            # Completed historical games replay their recorded order; the live open game uses
+            # standard LoL tournament rules (Blue = First pick, Red = Counter-pick).
+            nxt_fp = "blue" if idx == games_played - 1 else (nxt.first_pick_side or "blue")
+            state = state.finish_game(winner, nxt.blue.team_id, nxt_fp)
         return state
 
     def latest_lineup(self, team_id: str) -> dict[str, str]:

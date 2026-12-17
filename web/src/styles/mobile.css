@@ -271,11 +271,23 @@
   gap: 12px;
 }
 
+.m-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .m-section__title {
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 600;
   color: var(--ink-primary);
+}
+
+.m-section__meta {
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 
 .m-section__caption {
@@ -482,6 +494,17 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
+}
+
+.m-bottom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to bottom, rgba(14, 17, 22, 0), var(--bg-canvas));
+  pointer-events: none;
 }
 
 .m-bottom__cta {

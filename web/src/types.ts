@@ -45,6 +45,7 @@ export interface Preset {
     date: string;
     games_played: number;
     games_in_series: number;
+    opening_bans?: string[];
   } | null;
 }
 
@@ -124,6 +125,11 @@ export interface Centroid {
   n: number;
 }
 
+export interface PathCluster {
+  n_games: number;
+  centroids: Centroid[];
+}
+
 export interface MacroReceipt {
   era_id?: string;
   games: number;
@@ -140,6 +146,7 @@ export interface MacroReceipt {
   jungle_path_1m_4m: {
     start_side: { topside: number; botside: number };
     centroids: { blue: Centroid[]; red: Centroid[] };
+    clusters?: Record<Side, { topside: PathCluster; botside: PathCluster }>;
   };
   first_blood: { n: number; rate_eb: number };
   evidence: { series_ids: string[]; date_range: [string, string] | null; events: string[] };

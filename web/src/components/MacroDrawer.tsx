@@ -19,6 +19,8 @@ interface Props {
 export function MacroDrawer({ teamName, side, macro, onOpenMacro }: Props) {
   const js = macro.jungle_path_1m_4m.start_side;
   const starts = js.topside + js.botside;
+  const dominantLabel = js.topside >= js.botside ? `topside cluster n=${js.topside}` : `botside cluster n=${js.botside}`;
+  const secondaryLabel = js.topside >= js.botside ? `botside n=${js.botside}` : `topside n=${js.topside}`;
   const ob = macro.objectives_by_14m;
   const nw = macro.networth_diff_15;
   const sideText = side ? `${shortName(teamName)} ${side === "blue" ? "Blue" : "Red"}` : `${macro.games} games`;
@@ -32,8 +34,8 @@ export function MacroDrawer({ teamName, side, macro, onOpenMacro }: Props) {
 
       <div className="macro-rail__map-wrap">
         <Minimap macro={macro} variant="rail" />
-        <p className="macro-rail__legend">
-          Solid blue = Blue side · dashed red = Red side · dots = 30s centroids
+        <p className="macro-rail__legend" data-testid="rail-cluster-legend">
+          Solid blue = Blue · dashed red = Red · {dominantLabel} (faded = {secondaryLabel})
         </p>
       </div>
 

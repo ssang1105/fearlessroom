@@ -426,6 +426,10 @@ def macro_profile(rows: list[tuple[GameRec, TeamGame]]) -> dict:
     gd15 = []
     path_start: Counter = Counter()
     path_points: dict[str, dict[int, list[tuple[float, float]]]] = {s: defaultdict(list) for s in SIDES}
+    cluster_points: dict[str, dict[str, dict[int, list[tuple[float, float]]]]] = {
+        s: {"topside": defaultdict(list), "botside": defaultdict(list)} for s in SIDES
+    }
+    cluster_games: dict[str, Counter] = {s: Counter() for s in SIDES}
     for g, t in rows:
         me, opp = t.side, "red" if t.side == "blue" else "blue"
         if t.networth15 is not None and g.team(opp).networth15 is not None:
@@ -469,11 +473,22 @@ def macro_profile(rows: list[tuple[GameRec, TeamGame]]) -> dict:
         path = (m.get("jungle_path") or {}).get(me) or []
         if path:
             _t, x, y = path[0]
-            path_start["topside" if y > x else "botside"] += 1
+            start_cluster = "topside" if y > x else "botside"
+            path_start[start_cluster] += 1
+            cluster_games[me][start_cluster] += 1
+            per_bucket: dict[int, list[tuple[float, float]]] = defaultdict(list)
             for t_, x_, y_ in path:
+                if _is_fountain(x_, y_):
+                    continue
                 for i, (a, z) in enumerate(PATH_BUCKETS):
                     if a <= t_ < z:
-                        path_points[me][i].append((x_, y_))
+                        per_bucket[i].append((x_, y_))
+                        break
+            for i, pts in per_bucket.items():
+                mx = sum(p[0] for p in pts) / len(pts)
+                my = sum(p[1] for p in pts) / len(pts)
+                path_points[me][i].append((mx, my))
+                cluster_points[me][start_cluster][i].append((mx, my))
     league_fb = 0.5
 
     def avg(values: list[float]) -> float | None:
@@ -520,18 +535,15 @@ def macro_profile(rows: list[tuple[GameRec, TeamGame]]) -> dict:
         "networth_diff_15": _distribution(gd15),
         "jungle_path_1m_4m": {
             "start_side": dict(path_start),
-            "centroids": {
-                side: [
-                    {
-                        "t_from": PATH_BUCKETS[i][0],
-                        "t_to": PATH_BUCKETS[i][1],
-                        "x": round(sum(p[0] for p in pts) / len(pts)),
-                        "y": round(sum(p[1] for p in pts) / len(pts)),
-                        "n": len(pts),
+            "centroids": {side: _build_centroids(path_points[side]) for side in SIDES},
+            "clusters": {
+                side: {
+                    cluster: {
+                        "n_games": cluster_games[side][cluster],
+                        "centroids": _build_centroids(cluster_points[side][cluster]),
                     }
-                    for i, pts in sorted(path_points[side].items())
-                    if pts
-                ]
+                    for cluster in ("topside", "botside")
+                }
                 for side in SIDES
             },
         },
@@ -541,6 +553,25 @@ def macro_profile(rows: list[tuple[GameRec, TeamGame]]) -> dict:
             "events": sorted({g.event for g, _ in rows}),
         },
     }
+
+
+def _is_fountain(x: float, y: float) -> bool:
+    """Spawn fountain recall/shopping coordinates on Summoner's Rift."""
+    return (x < 1600 and y < 1600) or (x > 13200 and y > 13200)
+
+
+def _build_centroids(bucket_points: dict[int, list[tuple[float, float]]]) -> list[dict]:
+    return [
+        {
+            "t_from": PATH_BUCKETS[i][0],
+            "t_to": PATH_BUCKETS[i][1],
+            "x": round(sum(p[0] for p in pts) / len(pts)),
+            "y": round(sum(p[1] for p in pts) / len(pts)),
+            "n": len(pts),
+        }
+        for i, pts in sorted(bucket_points.items())
+        if pts
+    ]
 
 
 def _distribution(values: list[float]) -> dict:
@@ -583,7 +614,7 @@ def team_macro_profiles(games: list[GameRec], eras: dict) -> dict:
             "networth_diff_15": "team netWorth minus opponent netWorth at 15:00, frozen from the merged GRID state just before the clock passes 900 s",
             "objectives_by_14m": "player/team objective-completion events with game clock <= 840 s",
             "first_blood_region": "Summoner's Rift region of the killer at the first player-killed-player event",
-            "jungle_path_1m_4m": "average jungler position per 30 s bucket from 1:00 to 4:00, per map side",
+            "jungle_path_1m_4m": "per-game mean jungler position per 30 s bucket from 1:00 to 4:00 (excluding spawn fountain), grouped by map side and topside/botside start cluster",
             "rates": "Empirical Bayes shrinkage toward 0.5 with 5 pseudo-games where marked _eb",
         },
         "teams": teams,

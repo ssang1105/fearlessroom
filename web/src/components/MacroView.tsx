@@ -106,7 +106,11 @@ export function MacroView({
         <section className="macro-left" aria-label="1-4m jungle pathing">
           <div className="macro-left__head">
             <h2 className="card-title">1-4m jungle pathing</h2>
-            <p className="card-meta tabular">n={starts} first clears · line = 30s position centroids</p>
+            <p className="card-meta tabular" data-testid="macro-cluster-meta">
+              {topsideDominant
+                ? `topside cluster n=${js.topside} · botside cluster n=${js.botside}`
+                : `botside cluster n=${js.botside} · topside cluster n=${js.topside}`}
+            </p>
           </div>
 
           <div className="macro-left__map">
@@ -142,15 +146,15 @@ export function MacroView({
           <div className="macro-legend">
             <span className="macro-legend__item">
               <span className="legend-line legend-line--blue" />
-              Blue side jungler
+              Solid blue = Blue side
             </span>
             <span className="macro-legend__item">
               <span className="legend-line legend-line--red" />
-              Red side jungler
+              Dashed red = Red side
             </span>
             <span className="macro-legend__item">
               <span className="legend-dot" />
-              30s centroid
+              {topsideDominant ? `Primary = topside (n=${js.topside})` : `Primary = botside (n=${js.botside})`} · 1:00-&gt;4:00
             </span>
           </div>
         </section>

@@ -70,6 +70,7 @@ export function useWarRoom() {
   const fromPreset = useCallback(
     async (vs?: string, view: View = "warroom") => {
       const p = await api.preset(vs);
+      const openingOps = (p.seed?.opening_bans ?? []).map((c) => `c:${c}`);
       await boot({
         v: 1,
         team: p.team.id,
@@ -79,7 +80,7 @@ export function useWarRoom() {
         seed: p.seed ? { id: p.seed.series_id, games: p.seed.games_played } : null,
         branch: "A",
         view,
-        ops: { A: [] },
+        ops: { A: openingOps },
       });
     },
     [boot],
@@ -214,7 +215,32 @@ export function useWarRoom() {
     [mutate],
   );
 
-  const setView = useCallback((view: View) => setSnap((s) => (s ? { ...s, view } : s)), []);
+  const setView = useCallback(
+    (view: View) => {
+      if (view === "branch" && sessionId && snap && !snap.ops.B && !busyRef.current) {
+        const bestPinch =
+          rec?.recommendations
+            .filter((r) => r.pinch != null)
+            .sort((a, b) => (b.pinch?.pinch_score ?? -Infinity) - (a.pinch?.pinch_score ?? -Infinity))[0] ??
+          rec?.recommendations[0];
+        if (bestPinch) {
+          void mutate(async (sid, s) => {
+            if (s.ops.B) return { ...s, view };
+            await api.fork(sid);
+            await api.pick(sid, "B", bestPinch.champion);
+            return {
+              ...s,
+              view,
+              ops: { A: s.ops.A, B: [...s.ops.A, `c:${bestPinch.champion}`] },
+            };
+          });
+          return;
+        }
+      }
+      setSnap((s) => (s ? { ...s, view } : s));
+    },
+    [sessionId, snap, rec, mutate],
+  );
   const setEra = useCallback((eraId: string) => setSnap((s) => (s ? { ...s, era: eraId } : s)), []);
 
   const setOpponent = useCallback(

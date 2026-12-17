@@ -1,9 +1,36 @@
 import { useState } from "react";
 import { current, draftPhaseLabel, initials, lockedIn, ROLE_LABEL, teamOnSide } from "../domain";
+import { shortName } from "../names";
 import type { DraftAction, Role, SeriesState, Side, StressMatrix } from "../types";
 import { ROLES } from "../types";
 import type { ComfortLookup } from "./comfort";
 import { Close, Lock } from "./Icons";
+
+function selectVisibleLocks(locks: [string, number][], limit = 7): [string, number][] {
+  if (locks.length <= limit) return locks;
+  const byGame = new Map<number, [string, number][]>();
+  for (const item of locks) {
+    const list = byGame.get(item[1]) ?? [];
+    list.push(item);
+    byGame.set(item[1], list);
+  }
+  const games = [...byGame.keys()].sort((a, b) => a - b);
+  const picked: [string, number][] = [];
+  let round = 0;
+  while (picked.length < limit) {
+    let added = false;
+    for (const gn of games) {
+      const list = byGame.get(gn)!;
+      if (round < list.length && picked.length < limit) {
+        picked.push(list[round]);
+        added = true;
+      }
+    }
+    if (!added) break;
+    round += 1;
+  }
+  return picked.sort((a, b) => a[1] - b[1]);
+}
 
 interface Props {
   state: SeriesState;
@@ -24,10 +51,21 @@ export function DraftBoard({ state, comfort, roles, ourId, ourMatrix, oppMatrix,
   const [locksOpen, setLocksOpen] = useState(false);
   const g = current(state);
   const locks = [...lockedIn(state)].sort((a, b) => a[1] - b[1]);
-  const visibleLocks = locks.slice(0, 7);
+  const visibleLocks = selectVisibleLocks(locks, 7);
   const extraLocks = Math.max(0, locks.length - visibleLocks.length);
   const stepNum = Math.min(g.actions.length + 1, 20);
   const phase = draftPhaseLabel(stepNum, g.actions.length);
+  const next = state.next_slot;
+  const nextActor = next ? teamOnSide(state, g, next.side) : null;
+  const nextCode = next
+    ? `${next.side === "blue" ? "B" : "R"}${next.kind === "pick" ? "P" : ""}${
+        g.actions.filter((a) => a.side === next.side && a.kind === next.kind).length + 1
+      }`
+    : null;
+  const actorLabel =
+    next && nextActor && nextCode
+      ? `${nextActor.id === ourId ? "Our" : shortName(nextActor.name)} ${next.kind} (${nextCode})`
+      : "Draft complete";
 
   const matrixForTeam = (teamId: string) => (teamId === ourId ? ourMatrix : oppMatrix);
 
@@ -45,9 +83,12 @@ export function DraftBoard({ state, comfort, roles, ourId, ourMatrix, oppMatrix,
 
         {/* Center column: Game step + Fearless Lock Tray */}
         <div className="board-center">
-          <div className="board-step">
+          <div className="board-step" data-testid="board-step">
             <div className="board-step__num tabular">
               G{g.game_number} · Step {stepNum} of 20
+            </div>
+            <div className="board-step__actor" data-testid="board-actor">
+              {actorLabel}
             </div>
             <div className="board-step__phase">{phase}</div>
           </div>
@@ -162,8 +203,7 @@ function SideHalf({
   const nextIdx = (kind: "ban" | "pick") =>
     next && next.side === side && next.kind === kind ? (kind === "ban" ? bans.length : picks.length) : -1;
   const S = side === "blue" ? "B" : "R";
-  const firstPick = g.first_pick_side === side;
-  const orderLabel = firstPick ? "First pick" : "Counter-pick";
+  const orderLabel = side === "blue" ? "First pick" : "Counter-pick";
   const isRed = side === "red";
   const isOurs = team.id === ourId;
 
@@ -172,22 +212,22 @@ function SideHalf({
       <header className={`side-head ${isRed ? "side-head--red" : ""}`}>
         {isRed ? (
           <>
-            <span className="side-head__meta">
+            <span className="side-head__meta" data-testid={`side-meta-${side}`}>
               {orderLabel}
               {isOurs ? " · Our team" : ""}
             </span>
             <div className="side-head__team">
-              <h2 className="side-head__name">{team.name} · Red side</h2>
-              <span className="side-dot side-dot--red" />
+              <h2 className="side-head__name">{team.name}</h2>
+              <span className="side-badge side-badge--red">Red</span>
             </div>
           </>
         ) : (
           <>
             <div className="side-head__team">
-              <span className="side-dot side-dot--blue" />
-              <h2 className="side-head__name">{team.name} · Blue side</h2>
+              <span className="side-badge side-badge--blue">Blue</span>
+              <h2 className="side-head__name">{team.name}</h2>
             </div>
-            <span className="side-head__meta">
+            <span className="side-head__meta" data-testid={`side-meta-${side}`}>
               {orderLabel}
               {isOurs ? " · Our team" : ""}
             </span>

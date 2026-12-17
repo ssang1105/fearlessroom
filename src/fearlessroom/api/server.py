@@ -396,6 +396,24 @@ def create_app(
         first = chosen[0]
         opp = first.red.team_id if first.blue.team_id == ours else first.blue.team_id
         played = min(2, len(chosen) - 1)
+        live_game = chosen[played]
+        prior_locks = {
+            p.champion for g in chosen[:played] for side in ("blue", "red") for p in g.team(side).players
+        }
+        opening_bans: list[str] = []
+        # Under standard LoL order (Blue = First pick, B1 first), if our team starts on Red side
+        # log Blue's real opening ban from this game so the war room opens on our R1 decision (Step 2).
+        if live_game.red.team_id == ours:
+            blue_b1 = next(
+                (
+                    champ
+                    for _seq, kind, side, champ in live_game.draft
+                    if kind == "ban" and side == "blue" and champ not in prior_locks
+                ),
+                None,
+            )
+            if blue_b1:
+                opening_bans.append(blue_b1)
         return {
             "team": {"id": ours, "name": eng.team_names[ours]},
             "opponent": {"id": opp, "name": eng.team_names[opp]},
@@ -408,6 +426,7 @@ def create_app(
                 "date": first.scheduled_start[:10],
                 "games_played": played,
                 "games_in_series": len(chosen),
+                "opening_bans": opening_bans,
             },
         }
 

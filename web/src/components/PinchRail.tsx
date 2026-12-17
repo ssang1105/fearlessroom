@@ -67,7 +67,6 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
 
   const isBan = rec.kind === "ban";
   const verb = isBan ? "Ban" : "Pick";
-  const sideColor = rec.acting_side === "blue" ? "t-blue" : "t-red";
 
   // Build hero display values from whichever item is focused (Ranked recommendation or Deny comfort row)
   const heroChamp = focusedRec ? focusedRec.champion : focusedQueue?.champion ?? recs[0].champion;
@@ -82,16 +81,18 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
   const pinch = focusedRec?.pinch;
   const ev = focusedRec?.evidence;
   const targetTeamTag = shortName(oppName);
-  const heroMetric = focusedRec && pinch
-    ? `-${pinch.opp_pool_loss_pp.toFixed(1)}%p`
+  const heroMetric = focusedRec
+    ? `${(focusedRec.model_share * 100).toFixed(1)}%`
     : focusedQueue
       ? `${signed(focusedQueue.gd15)}g`
       : "";
   const heroMetricLabel = focusedRec && pinch
-    ? `${targetTeamTag} ${ROLE_LABEL[pinch.opp_role_hit]} pool`
-    : focusedQueue
-      ? `G3-5 GD@15`
-      : "";
+    ? `Model share · -${pinch.opp_pool_loss_pp.toFixed(1)}%p ${targetTeamTag} ${ROLE_LABEL[pinch.opp_role_hit]}`
+    : focusedRec
+      ? "Model share"
+      : focusedQueue
+        ? `G3-5 GD@15`
+        : "";
 
   const heroLine1 = focusedRec && pinch && ev
     ? isBan
@@ -123,9 +124,7 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
       >
         <div className="dock__tile" aria-hidden="true">
           <span className="dock__tile-ini">{initials(heroChamp)}</span>
-          <span className={`dock__tile-kind ${heroAction === "Ban" ? "t-red" : sideColor}`}>
-            {heroAction}
-          </span>
+          <span className="dock__tile-kind">{heroAction}</span>
         </div>
 
         <div className="dock__copy">
@@ -205,6 +204,10 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
 
         {tab === "ranked" ? (
           <div className="dock__rows" data-testid="dock-ranked-rows">
+            <div className="dock__sort-meta" data-testid="dock-sort-basis">
+              <span>Ranked by model share</span>
+              <span className="dock__sort-cols">Share · Pool hit</span>
+            </div>
             {rankedRows.map((r) => {
               const p = r.pinch;
               const low = r.evidence.low_sample_warning || r.evidence.player_games_n < 5;
@@ -212,13 +215,13 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
                 <button
                   key={r.champion}
                   type="button"
-                  className={`dock-row tabular ${low ? "dock-row--low" : ""}`}
+                  className={`dock-row dock-row--ranked tabular ${low ? "dock-row--low" : ""}`}
                   data-testid="pinch-candidate"
                   data-champion={r.champion}
                   data-rank={r.rank}
                   disabled={busy}
                   onClick={() => setSelectedChamp(r.champion)}
-                  title={`Preview ${verb.toLowerCase()} ${r.champion} (rank #${r.rank})`}
+                  title={`Preview ${verb.toLowerCase()} ${r.champion} (rank #${r.rank}, model share ${(r.model_share * 100).toFixed(1)}%)`}
                 >
                   <span className="dock-row__name">
                     <span className="dock-row__rank">{r.rank}</span>
@@ -227,7 +230,10 @@ export function PinchRail({ rec, actingName, oppName, queue, queueKind, busy, on
                       {low && <span className="pill-amber">Low sample n&lt;5</span>}
                     </span>
                   </span>
-                  <span className="dock-row__delta">
+                  <span className="dock-row__share" data-testid="row-model-share">
+                    {(r.model_share * 100).toFixed(1)}%
+                  </span>
+                  <span className="dock-row__hit">
                     {p ? `-${p.opp_pool_loss_pp.toFixed(1)}%p` : "n/a"}
                   </span>
                   <span className="dock-row__target">

@@ -253,10 +253,31 @@ const realSeries = await api(`/api/series/${preset.seed.series_id}`);
 const realLocks = new Set(realSeries.games.slice(0, 2).flatMap((g) => [...g.blue.picks, ...g.red.picks]));
 const lockCount = await desk.textContent("[data-testid=lock-count]");
 const trayChamps = await texts(desk, "[data-testid=lock-chip] .lock-pill__name");
+const trayGames = await texts(desk, "[data-testid=lock-chip] .lock-pill__game");
 check(
-  "Fearless lock tray shows 20 real G1-G2 picks (7 chips + +13)",
-  Number(lockCount) === 20 && trayChamps.length === 7 && trayChamps.every((c) => realLocks.has(c)),
-  `count=${lockCount}, visible=${trayChamps.length}`,
+  "Fearless lock tray shows 20 real G1-G2 picks (7 chips across both G1 & G2 + +13)",
+  Number(lockCount) === 20 &&
+    trayChamps.length === 7 &&
+    trayChamps.every((c) => realLocks.has(c)) &&
+    trayGames.includes("G1") &&
+    trayGames.includes("G2"),
+  `count=${lockCount}, visible=${trayChamps.length}, games=${[...new Set(trayGames)].join(",")}`,
+);
+
+// P1-2: Official LoL tournament sides & Step 2 of 20 (Our ban R1 after Blue B1)
+const blueMeta = await desk.textContent("[data-testid=side-meta-blue]");
+const redMeta = await desk.textContent("[data-testid=side-meta-red]");
+const boardStep = await desk.textContent("[data-testid=board-step]");
+const blueBansInit = await texts(desk, "[data-testid=side-blue] [data-testid=ban-name]");
+check(
+  "P1-2: Blue=First pick, Red=Counter-pick (Our team), Step 2 of 20 Our ban (R1) with B1 logged",
+  blueMeta.includes("First pick") &&
+    redMeta.includes("Counter-pick") &&
+    redMeta.includes("Our team") &&
+    boardStep.includes("Step 2 of 20") &&
+    boardStep.includes("Our ban (R1)") &&
+    blueBansInit.length === 1,
+  `${blueMeta.trim()} | ${redMeta.trim()} | ${boardStep.replace(/\s+/g, " ").trim()} | B1=${blueBansInit[0]}`,
 );
 
 const oppId = preset.opponent.id;
@@ -270,8 +291,8 @@ const cells = Object.entries(oppScout.series_pool_stress_matrix.matrix).filter((
 const worst = cells.sort((a, b) => a[1].pool_cliff.cliff_lane_gd15 - b[1].pool_cliff.cliff_lane_gd15)[0][1];
 const late = worst.pool_cliff.g3_g5.lane_gd15;
 check(
-  "Pool Cliff tile = API G3-5 GD@15, 95% CI, n",
-  cliffText.includes(`${signed(late.mean)}g`) && cliffText.includes(`n=${late.n}`),
+  "P1-1: TOP card labels G3-5 GD@15 (not Pool cliff) with API mean, 95% CI, n",
+  cliffText.includes("G3-5 GD@15") && !cliffText.includes("Pool cliff") && cliffText.includes(`${signed(late.mean)}g`) && cliffText.includes(`n=${late.n}`),
   cliffText.trim(),
 );
 
@@ -288,10 +309,16 @@ check(
   (await desk.textContent("[data-testid=topside-pct]")) === `${((100 * js.topside) / (js.topside + js.botside)).toFixed(0)}%`,
 );
 
-// Dynamic Stage 1 30s centroid minimap verification
+// Dynamic Stage 1 30s centroid minimap verification + P1-3 cluster separation & solid blue path
 const lyonPathD = await desk.getAttribute("[data-testid=path-blue] path", "d");
+const blueDash = await desk.getAttribute("[data-testid=path-blue] path", "stroke-dasharray");
+const railLegend = await desk.textContent("[data-testid=rail-cluster-legend]");
 const pathPoints = await desk.$$eval("[data-testid=path-blue] circle, [data-testid=path-red] circle", (els) => els.length);
-check("minimap draws real 30s centroid vectors", pathPoints >= oppMacro.jungle_path_1m_4m.centroids.blue.length, `${pathPoints} points`);
+check(
+  "P1-3: minimap draws real clustered centroids with solid blue line & topside cluster label",
+  pathPoints >= 4 && blueDash === null && railLegend.includes(`topside cluster n=${js.topside}`),
+  `${pathPoints} points, blueDash=${blueDash}, legend=${railLegend.trim()}`,
+);
 await desk.click("[data-testid=matrix-self]");
 await desk.waitForTimeout(250);
 const c9PathD = await desk.getAttribute("[data-testid=path-blue] path", "d");
@@ -306,10 +333,17 @@ await desk.waitForTimeout(200);
 const sid = await sessionOf(desk);
 const rec = await draftApi("/api/draft/recommend", { session_id: sid, branch: "A", top_k: 5 });
 const dockChamps = await desk.$$eval("[data-testid=pinch-candidate]", (els) => els.map((e) => e.dataset.champion));
+const sortBasis = await desk.textContent("[data-testid=dock-sort-basis]");
+const heroShare = parseFloat((await desk.textContent("[data-testid=dock-metric]")).replace("%", ""));
+const rowShares = await desk.$$eval("[data-testid=row-model-share]", (els) => els.map((e) => parseFloat(e.textContent.replace("%", ""))));
+const allShares = [heroShare, ...rowShares];
+const monotonicDesc = allShares.every((v, i) => i === 0 || allShares[i - 1] >= v);
 check(
-  "Recommendation dock = POST /api/draft/recommend top-5",
-  dockChamps.join() === rec.recommendations.map((r) => r.champion).join(),
-  dockChamps.join(", "),
+  "P1-5: Recommendation dock = POST /api/draft/recommend top-5 with transparent model share order",
+  dockChamps.join() === rec.recommendations.map((r) => r.champion).join() &&
+    sortBasis.includes("Ranked by model share") &&
+    monotonicDesc,
+  `${dockChamps.join(", ")} (${allShares.join(" >= ")})`,
 );
 
 await geometry(desk, "1440 War Room", ["[data-testid=stress-matrix]", "[data-testid=pinch-rail]", "[data-testid=draft-board]", "[data-testid=macro-drawer]", "[data-testid=footer]"]);
@@ -346,9 +380,32 @@ await noForbiddenUi(desk, "1440 Macro");
 await disclaimerBar(desk, "1440 Macro");
 const macroMetrics = await domMetrics(desk, "1440 Macro");
 check("1440 Macro: exactly 1 primary CTA button", macroMetrics.primaryCtas === 1, `primaryCtas=${macroMetrics.primaryCtas}`);
+const macroBlueDash = await desk.getAttribute("[data-testid=macro-view] [data-testid=path-blue] path", "stroke-dasharray");
+const macroClusterMeta = await desk.textContent("[data-testid=macro-cluster-meta]");
+check(
+  "P1-3 Macro: solid blue path + topside/botside cluster labels",
+  macroBlueDash === null && macroClusterMeta.includes(`topside cluster n=${js.topside}`) && macroClusterMeta.includes(`botside cluster n=${js.botside}`),
+  macroClusterMeta.trim(),
+);
 const macroReceipts = await texts(desk, "[data-testid=macro-view] [data-testid=receipt] .font-id");
 check("Macro proof receipts are real GRID series ids", macroReceipts.length > 0 && macroReceipts.every((t) => /^GRID #\d+$/.test(t)), macroReceipts.join(", "));
 await desk.screenshot({ path: `${SHOTS}/desktop-1440-macro.png` });
+
+// P1-4: Initial Plan A vs B pre-populated check on a fresh desktop page
+const planPage = await page({ width: 1440, height: 900 });
+await planPage.goto(BASE + "/");
+await ready(planPage);
+await planPage.click("[data-testid=view-branch]");
+await planPage.waitForSelector("[data-testid=plan-diff-bars]", { timeout: 15000 });
+const branchHeadline = await planPage.textContent("[data-testid=branch-headline]");
+const planMetrics = await domMetrics(planPage, "1440 Initial Plan A vs B");
+check(
+  "P1-4: Initial Plan A vs B auto-populates Plan B with #1 Pinch-Pick, conclusion headline, 1 primary CTA",
+  planMetrics.primaryCtas === 1 && !branchHeadline.startsWith("Fork Plan B") && (await planPage.$$("[data-testid=plan-B]")).length === 1,
+  `${branchHeadline.trim()} | primaryCtas=${planMetrics.primaryCtas}`,
+);
+await planPage.close();
+
 await desk.click("[data-testid=view-warroom]");
 await ready(desk);
 
@@ -421,7 +478,8 @@ const applyRank = async (rankIndex) => {
   return champ;
 };
 
-for (let i = 0; i < 6; i++) await applyRank(0); // Ban phase 1
+const initBans = (await desk.$$("[data-testid=ban-name]")).length;
+for (let i = initBans; i < 6; i++) await applyRank(0); // Complete Ban phase 1 (6 total bans)
 const bans = await desk.evaluate(() =>
   [...document.querySelectorAll("[data-testid=ban-name]")].map((el) => ({
     name: el.textContent,
@@ -513,14 +571,42 @@ const boardAfter = await texts(fresh, "[data-testid=branch-view] .plan .mini-pic
 check("snapshot URL restores team, era, both branches and every action", boardAfter.join() === boardBefore.join() && boardAfter.length > 0);
 await fresh.close();
 
-// ------------------------------------------------------------------ 7. Bench Proof 1:1 parity
+// ------------------------------------------------------------------ 7. Bench Proof 1:1 parity + P1-6 + P2-6 + P2-7
 
 await desk.click("[data-testid=view-bench]");
 await desk.waitForSelector("[data-bench]");
 const bench = await api("/api/bench");
 const benchCells = await desk.$$eval("[data-bench]", (els) => els.map((e) => [e.dataset.bench, e.textContent.trim()]));
-const mism = benchCells.filter(([path, text]) => String(path.split(".").reduce((o, k) => o?.[k], bench)) !== text);
-check("Bench Proof numbers = GET /api/bench (bench/results.json) 1:1", mism.length === 0 && benchCells.length >= 30, `${benchCells.length} values, ${mism.length} mismatches`);
+const mism = benchCells.filter(([path, text]) => {
+  const expected = path.split(".").reduce((o, k) => o?.[k], bench);
+  if (typeof expected === "boolean") {
+    return expected ? !/^All \d+ gates pass$/.test(text) : !/fail/i.test(text);
+  }
+  if (typeof expected === "number") {
+    return Number(text.replace(/,/g, "")) !== expected;
+  }
+  return String(expected) !== text;
+});
+check("Bench Proof numbers = GET /api/bench (bench/results.json) 1:1 (33/33)", mism.length === 0 && benchCells.length === 33, `${benchCells.length} values, ${mism.length} mismatches`);
+const benchHeadline = await desk.textContent("[data-testid=bench-headline]");
+const calNote = await desk.textContent("[data-testid=bench-calibration-note]");
+check(
+  "P1-6: Bench Proof headline narrows to pick/ban baselines + calibration note matches bench",
+  benchHeadline.includes("beats pick/ban baselines") && calNote.includes("On par with form baseline (0.2232)") && calNote.includes("beats side by 0.026"),
+  `${benchHeadline.trim()} | ${calNote.trim()}`,
+);
+const benchClip = await desk.evaluate(() => {
+  window.scrollTo(0, 0);
+  const foot = document.querySelector("[data-testid=footer]").getBoundingClientRect();
+  const rows = [...document.querySelectorAll("[data-testid=accept-row]")];
+  const last = rows[rows.length - 1]?.getBoundingClientRect();
+  return { count: rows.length, lastBottom: last ? Math.round(last.bottom) : 9999, footTop: Math.round(foot.top) };
+});
+check(
+  "P2-6: All 11 Acceptance gates clear fixed footer at 1440x900",
+  benchClip.count === 11 && benchClip.lastBottom <= benchClip.footTop - 4,
+  `${benchClip.count} gates, lastBottom=${benchClip.lastBottom} <= footTop=${benchClip.footTop}`,
+);
 await noForbiddenUi(desk, "1440 Bench Proof");
 await disclaimerBar(desk, "1440 Bench Proof");
 await geometry(desk, "1440 Bench Proof", ["[data-testid=bench-view]", ".bench-card"]);
@@ -566,6 +652,16 @@ check("390x844: scroll padding-bottom >= 120px", parseFloat(mCheck.pb) >= 120, `
 const mMetrics = await domMetrics(mob, "390 Mobile Prep");
 check("390 Mobile Prep: exactly 1 primary CTA button", mMetrics.primaryCtas === 1, `primaryCtas=${mMetrics.primaryCtas}`);
 check("390 Mobile Prep: 0 monospace nodes", mMetrics.monoNodes === 0, `mono=${mMetrics.monoNodes}`);
+const mSortBasis = await mob.textContent("[data-testid=m-sort-basis]");
+const mTopShare = parseFloat((await mob.textContent("[data-testid=m-top-share]")).replace("%", ""));
+const mOtherShares = await mob.$$eval("[data-testid=m-other-share]", (els) => els.map((e) => parseFloat(e.textContent.replace("%", ""))));
+const mAllShares = [mTopShare, ...mOtherShares];
+const mDesc = mAllShares.every((v, i) => i === 0 || mAllShares[i - 1] >= v);
+check(
+  "P1-5 Mobile: Other bans ranked transparently by model share",
+  mSortBasis.includes("Ranked by model share") && mDesc,
+  mAllShares.join(" >= "),
+);
 
 const roster = await mob.textContent("[data-testid=m-roster]");
 check("390 Mobile Prep: full Cloud9 Kia roster line", e3.every((n) => roster.includes(n)), roster);

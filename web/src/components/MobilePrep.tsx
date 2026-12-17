@@ -65,7 +65,7 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
             aria-label={`Change roster split, currently ${eraText}`}
           >
             <span className="m-head__title">
-              {shortName(ourName)} vs {oppName} · G{g.game_number} Live
+              {ourName} vs {oppName} · G{g.game_number} Live
             </span>
             <span className="m-head__sub tabular">
               Bo{state.best_of} · score {state.score[snap.team]}-{state.score[snap.opp]} · {eraText}
@@ -76,7 +76,7 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
         <button
           type="button"
           className="m-share-btn"
-          aria-label="Share brief"
+          aria-label="Copy brief link"
           data-testid="m-share"
           onClick={onCopy}
         >
@@ -123,7 +123,7 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
                     {initials(topRec.champion)}
                   </div>
                   <div className="m-hero__action-copy">
-                    <span className="m-hero__action-kicker">Ranked #1 {recKindWord} for this step</span>
+                    <span className="m-hero__action-kicker">#1 {recKindWord} · model share</span>
                     <strong className="m-hero__action-name">
                       {recVerb} {topRec.champion}
                     </strong>
@@ -132,14 +132,16 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
                     </span>
                   </div>
                 </div>
-                {topRec.pinch && (
-                  <div className="m-delta">
-                    <strong className="m-delta__val tabular">-{topRec.pinch.opp_pool_loss_pp.toFixed(1)}%p</strong>
-                    <span className="m-delta__lbl">
-                      {oppTag} {ROLE_LABEL[topRec.pinch.opp_role_hit]} pool
+                <div className="m-delta">
+                  <strong className="m-delta__val tabular" data-testid="m-top-share">
+                    {(topRec.model_share * 100).toFixed(1)}%
+                  </strong>
+                  {topRec.pinch && (
+                    <span className="m-delta__lbl tabular">
+                      -{topRec.pinch.opp_pool_loss_pp.toFixed(1)}%p · {oppTag} {ROLE_LABEL[topRec.pinch.opp_role_hit]}
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
           </section>
@@ -148,7 +150,12 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
         {/* 4. Other bans / picks */}
         {otherRecs.length > 0 && (
           <section className="m-section" aria-label={`Other ${recKindWord}s`}>
-            <h2 className="m-section__title">Other {recKindWord}s</h2>
+            <div className="m-section__head">
+              <h2 className="m-section__title">Other {recKindWord}s</h2>
+              <span className="m-section__meta" data-testid="m-sort-basis">
+                Ranked by model share
+              </span>
+            </div>
             <div className="m-card-list">
               {otherRecs.map((r) => {
                 const low = r.evidence.low_sample_warning || r.evidence.player_games_n < 5;
@@ -168,16 +175,16 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
                         </span>
                       </div>
                     </div>
-                    {r.pinch && (
-                      <div className="m-delta">
-                        <strong className={`m-delta__val tabular ${low ? "t-secondary" : ""}`}>
-                          -{r.pinch.opp_pool_loss_pp.toFixed(1)}%p
-                        </strong>
-                        <span className="m-delta__lbl">
-                          {oppTag} {ROLE_LABEL[r.pinch.opp_role_hit]} pool
+                    <div className="m-delta">
+                      <strong className={`m-delta__val tabular ${low ? "t-secondary" : ""}`} data-testid="m-other-share">
+                        {(r.model_share * 100).toFixed(1)}%
+                      </strong>
+                      {r.pinch && (
+                        <span className="m-delta__lbl tabular">
+                          -{r.pinch.opp_pool_loss_pp.toFixed(1)}%p · {oppTag} {ROLE_LABEL[r.pinch.opp_role_hit]}
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -252,13 +259,10 @@ export function MobilePrep({ room, onBrief, onCopy, copied }: ViewProps) {
           type="button"
           className="btn-primary m-bottom__cta"
           data-testid="m-open-brief"
-          onClick={() => {
-            onCopy();
-            onBrief();
-          }}
+          onClick={onBrief}
         >
           <Printer size={18} />
-          <span>Print or share this brief</span>
+          <span>Print 1-Page Prep Brief</span>
         </button>
         <p className="m-disclaimer" data-testid="m-disclaimer">
           Data: GRID · Not endorsed by Riot Games, Cloud9, or JetBrains

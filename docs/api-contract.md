@@ -80,7 +80,8 @@ Without `vs`: the home team's (Cloud9 Kia) longest, most recent series in its la
   "baron": {"share_of_barons": <float>, "control_rate": <float>, "games_with_baron": <int>},
   "networth_diff_15": {"n": <int>, "mean": <float>, "ci95": [...], "median": <float>, "p25": <float>, "p75": <float>},
   "jungle_path_1m_4m": {"start_side": {"topside": <int>, "botside": <int>},
-                        "centroids": {"blue": [{"t_from": <int>, "t_to": <int>, "x": <int>, "y": <int>, "n": <int>}], "red": [...]}},
+                        "centroids": {"blue": [{"t_from": <int>, "t_to": <int>, "x": <int>, "y": <int>, "n": <int>}], "red": [...]},
+                        "clusters": {"blue": {"topside": {"n_games": <int>, "centroids": [...]}, "botside": {"...": "..."}}, "red": {"...": "..."}}},
   "evidence": {"series_ids": ["..."], "date_range": ["<date>", "<date>"], "events": ["..."]}
 }
 ```

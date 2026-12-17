@@ -31,6 +31,7 @@ def test_scouting_and_macro_by_name_and_era(client):
     )
     m = client.get("/api/teams/t1/macro?era=all").json()["macro_receipt"]
     assert m["evidence"]["series_ids"] and "networth_diff_15" in m
+    assert set(m["jungle_path_1m_4m"]["clusters"]["blue"]) == {"topside", "botside"}
     assert client.get("/api/teams/Nobody/macro").status_code == 404
 
 
@@ -88,6 +89,9 @@ def test_preset_seeds_a_real_series_mid_way(home_client):
     assert set(state["fearless_locked"]) == real_picks and len(real_picks) == 20
     assert [g["game_number"] for g in state["games"]] == [1, 2, 3]
     assert state["games"][2]["blue_team"] == real["games"][2]["blue"]["team_id"]
+    assert state["games"][2]["first_pick_side"] == "blue"
+    assert state["next_slot"] == {"step": 1, "kind": "ban", "side": "blue"}
+    assert isinstance(seed["opening_bans"], list)
     locked = home_client.post(
         "/api/draft/action", json={"session_id": r["session_id"], "champion": state["fearless_locked"][0]}
     )

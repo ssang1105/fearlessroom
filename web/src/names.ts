@@ -8,10 +8,3 @@ export function shortName(name: string): string {
   const two = caps(words.slice(0, 2).join(""));
   return two.length >= 2 ? two : name.slice(0, 3).toUpperCase();
 }
-
-/** Coach-facing team label: "Cloud9 Kia" -> "C9 KIA", "LYON" -> "LYON". */
-export function teamTag(name: string): string {
-  const words = name.trim().split(/\s+/);
-  if (words.length === 2) return `${shortName(words[0])} ${words[1].toUpperCase()}`;
-  return shortName(name);
-}

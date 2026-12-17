@@ -36,9 +36,10 @@ export function StressMatrix({ matrix, state, teamName, squeeze, self, oppName, 
   const cliffDelta = cliffCell.pool_cliff.cliff_lane_gd15;
   const cliffN = cliffCell.pool_cliff.g3_g5.lane_gd15.n;
 
+  const cliffPrefix = cliffRole !== tightestRole ? `${ROLE_LABEL[cliffRole]} pool cliff` : "pool cliff";
   const subline =
     cliffDelta != null && cliffDelta < 0
-      ? `${tightOpen} of ${tightTotal} comfort picks open · pool cliff ${gold(cliffDelta)} GD@15 vs G1-2 · n=${cliffN}`
+      ? `${tightOpen} of ${tightTotal} comfort picks open · ${cliffPrefix} ${gold(cliffDelta)} GD@15 vs G1-2 · n=${cliffN}`
       : `${tightOpen} of ${tightTotal} comfort picks open · ${matrix.games} games scouted`;
 
   return (
@@ -149,7 +150,7 @@ function RoleTile({
 
       {cliff ? (
         <p className="role-tile__meta t-amber tabular" data-testid="cliff-alert">
-          Pool cliff {gold(late.mean)} GD@15 · 95% CI {ci(late.ci95)} · n={late.n}
+          G3-5 GD@15 {gold(late.mean)} · 95% CI {ci(late.ci95)} · n={late.n}
         </p>
       ) : (
         <div className="role-tile__meta-row">
